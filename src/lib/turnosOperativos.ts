@@ -1,5 +1,7 @@
 import { supabase } from "@/integrations/supabase/client";
 import { ensureCloudSession } from "@/lib/cloudBootstrap";
+import { PIN_UNIFICADO_ACTIVO, sesionUnificadaActual } from "@/lib/sesionUnificada";
+import { usePinStore } from "@/store/pinStore";
 import type { PuntoVenta } from "@/store/cuadreStore";
 
 export type InicioProductoTurno = {
@@ -43,6 +45,7 @@ const TOKEN_KEY = "alfaro-turnos-token";
 const USUARIO_KEY = "alfaro-turnos-usuario";
 
 export const tieneSesionTurnos = (usuarioId: string): boolean =>
+  PIN_UNIFICADO_ACTIVO ? !!sesionUnificadaActual(usuarioId) :
   sessionStorage.getItem(USUARIO_KEY) === usuarioId && !!sessionStorage.getItem(TOKEN_KEY);
 
 export function limpiarSesionTurnos() {
@@ -52,8 +55,8 @@ export function limpiarSesionTurnos() {
 }
 
 function tokenActual(usuarioId: string): string {
-  if (!tieneSesionTurnos(usuarioId)) throw new Error("Verifica tu PIN para consultar los turnos.");
-  return sessionStorage.getItem(TOKEN_KEY)!;
+  if (!tieneSesionTurnos(usuarioId)) throw new Error("Vuelve a iniciar sesión para consultar los turnos.");
+  return PIN_UNIFICADO_ACTIVO ? sesionUnificadaActual(usuarioId)!.token : sessionStorage.getItem(TOKEN_KEY)!;
 }
 
 async function llamadaTurnos(nombre: string, argumentos: Record<string, unknown>): Promise<any> {
@@ -65,7 +68,14 @@ async function llamadaTurnos(nombre: string, argumentos: Record<string, unknown>
 }
 
 export async function iniciarSesionTurnos(usuarioId: string, pin: string): Promise<void> {
+  if (PIN_UNIFICADO_ACTIVO) {
+    if (!sesionUnificadaActual(usuarioId)) throw new Error("Vuelve a iniciar sesión desde el acceso general.");
+    return;
+  }
+  const before = usePinStore.getState().sessionClock?.start;
   const result = await llamadaTurnos("alfaro_turnos_login", { p_usuario_id: usuarioId, p_pin: pin });
+  const current = usePinStore.getState();
+  if (current.currentUserId !== usuarioId || current.sessionClock?.start !== before) throw new Error("La sesión cambió.");
   if (!result?.token) throw new Error("No se pudo validar el PIN de turnos.");
   limpiarSesionTurnos();
   sessionStorage.setItem(USUARIO_KEY, usuarioId);
