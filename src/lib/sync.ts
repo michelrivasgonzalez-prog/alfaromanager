@@ -8,6 +8,13 @@ import { unificarCatalogo, unificarCuadre } from "@/lib/unificar";
 import { pullBorradores } from "@/lib/borradores";
 import { cuadreProtegidoParaUnificacion, detalleErrorSync } from "@/lib/syncSegura";
 
+function guardiaPerfilSync() {
+  const token = sesionUnificadaActual()?.token;
+  return () => {
+    if (PIN_UNIFICADO_ACTIVO && (!token || sesionUnificadaActual()?.token !== token)) throw new Error("La sesión cambió durante la sincronización.");
+  };
+}
+
 /**
  * Sincronización cloud-first con borrado real.
  *
@@ -48,12 +55,15 @@ export async function fullSync(role: "admin" | "duena" | "dependiente" | null) {
 
 /** Unifica productos repetidos/renombrados en catálogo e historial y sube los cambios. */
 async function aplicarUnificacion() {
+  const verificarPerfil = guardiaPerfilSync();
   const st = useCuadreStore.getState();
   const cats = st.settings.categorias ?? [];
   const { catalogo, cambiado } = unificarCatalogo(st.catalogo);
   if (cambiado) {
     useCuadreStore.setState({ catalogo: normalizeCatalogoOrden(catalogo) });
+    verificarPerfil();
     await pushAllCatalogo();
+    verificarPerfil();
   }
   const cat = useCuadreStore.getState().catalogo;
   const cambiados: Cuadre[] = [];
@@ -67,7 +77,9 @@ async function aplicarUnificacion() {
   });
   if (cambiados.length) {
     // No presentar cambios locales como guardados si la nube los rechaza.
+    verificarPerfil();
     await upsertCuadres(cambiados);
+    verificarPerfil();
     useCuadreStore.setState((actual) => ({
       history: actual.history.map(c => history.find(h=>h.id===c.id && cambiados.some(n=>n.id===h.id)) ?? c),
     }));
@@ -151,6 +163,7 @@ async function syncSettings(isAdmin: boolean) {
     if (data) useCuadreStore.setState({ settings: { ...useCuadreStore.getInitialState().settings, ...(data.settings ?? {}) }, settingsUpdatedAt: data.updated_at });
     return;
   }
+  const verificarPerfil = guardiaPerfilSync();
   const state = useCuadreStore.getState() as any;
   const localUpdated = new Date(state.settingsUpdatedAt ?? "1970-01-01T00:00:00.000Z").getTime();
   const { data, error } = await (supabase as any)
@@ -159,6 +172,7 @@ async function syncSettings(isAdmin: boolean) {
     .eq("id", "global")
     .maybeSingle();
   if (error) throw error;
+  verificarPerfil();
 
   if (!data) {
     if (isAdmin) await pushSettings(state.settings);
@@ -204,6 +218,7 @@ async function syncCatalogo(isAdmin: boolean) {
     }))) });
     return;
   }
+  const verificarPerfil = guardiaPerfilSync();
   // Si un cuadre se cerró sin conexión, su catálogo actualizado se sube primero.
   if (!PIN_UNIFICADO_ACTIVO && localStorage.getItem("alfaro-catalogo-pending") === "1") {
     await pushAllCatalogo();
@@ -228,6 +243,7 @@ async function syncCatalogo(isAdmin: boolean) {
       .is("deleted_at", null));
   }
   if (error) throw error;
+  verificarPerfil();
   const remoteRows: any[] = remote ?? [];
 
   if (remoteRows.length === 0 && isAdmin && state.catalogo.length > 0) {
@@ -259,12 +275,14 @@ async function syncCatalogo(isAdmin: boolean) {
 
 // ---------- Dependientes ----------
 async function syncDependientes(isAdmin: boolean) {
+  const verificarPerfil = guardiaPerfilSync();
   const state = useCuadreStore.getState();
   const { data: remote, error } = await (supabase as any)
     .from("dependientes")
     .select("nombre")
     .is("deleted_at", null);
   if (error) throw error;
+  verificarPerfil();
   const remoteRows: any[] = remote ?? [];
 
   if (remoteRows.length === 0 && isAdmin && state.dependientes.length > 0) {
@@ -287,8 +305,10 @@ async function syncDependientes(isAdmin: boolean) {
 
 // ---------- Cuadres ----------
 async function syncCuadres(isAdmin: boolean) {
+  const verificarPerfil = guardiaPerfilSync();
   // 1) Subir primero los cuadres guardados sin conexión, para no perderlos.
   if (!PIN_UNIFICADO_ACTIVO || isAdmin) await flushPendingCuadres();
+  verificarPerfil();
 
   const state = useCuadreStore.getState();
   const { data: remote, error } = await (supabase as any)
@@ -296,6 +316,7 @@ async function syncCuadres(isAdmin: boolean) {
     .select("id, data")
     .is("deleted_at", null);
   if (error) throw error;
+  verificarPerfil();
   const remoteRows: any[] = remote ?? [];
 
   if (remoteRows.length === 0 && isAdmin && state.history.length > 0) {
@@ -323,16 +344,19 @@ async function syncCuadres(isAdmin: boolean) {
 
 /** Sube los cuadres marcados como pendientes (guardados sin conexión). */
 export async function flushPendingCuadres() {
+  const verificarPerfil = guardiaPerfilSync();
   const st = useCuadreStore.getState();
   const ids = st.pendingCuadres ?? [];
   if (ids.length === 0) return;
   for (const id of ids) {
+    verificarPerfil();
     const c = useCuadreStore.getState().history.find((h) => h.id === id);
     if (!c) {
       useCuadreStore.getState().clearPendingCuadre(id);
       continue;
     }
     await pushCuadre(c); // si falla, lanza y se reintenta en la próxima sincronización
+    verificarPerfil();
     useCuadreStore.getState().clearPendingCuadre(id);
   }
 }
