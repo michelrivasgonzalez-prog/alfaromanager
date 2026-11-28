@@ -4,6 +4,7 @@ import { CheckCircle2, Clock3, KeyRound, RefreshCw, ShieldAlert, UserRoundPlus }
 import { toast } from "sonner";
 import { useAuth } from "@/hooks/useAuth";
 import { usePinStore } from "@/store/pinStore";
+import { PIN_UNIFICADO_ACTIVO } from "@/lib/sesionUnificada";
 import { useCuadreStore, PUNTOS, puntoHabitual, type PuntoVenta } from "@/store/cuadreStore";
 import { useControlTurnos } from "@/hooks/useControlTurnos";
 import { asignarTurnoOperativo, iniciosDesdeProductos, type AsignacionOperativa, type InicioProductoTurno } from "@/lib/turnosOperativos";
@@ -151,7 +152,13 @@ export default function ControlTurnosOperativos() {
         </Button>
       </div>
 
-      {(!verificado || !!error) && (
+      {PIN_UNIFICADO_ACTIVO && (!verificado || !!error) && (
+        <div className="rounded-xl border border-border bg-muted/30 p-3 space-y-2">
+          <p className="text-xs text-muted-foreground">{error?.message ?? "La sesión operativa no está disponible."}</p>
+          <Button variant="outline" size="sm" onClick={() => verificado ? void recargar() : usePinStore.getState().logout()}>{verificado ? "Reintentar" : "Volver al acceso general"}</Button>
+        </div>
+      )}
+      {!PIN_UNIFICADO_ACTIVO && (!verificado || !!error) && (
         <div className="rounded-xl border border-border bg-muted/30 p-3 space-y-2">
           <p className="text-xs text-muted-foreground">
             <KeyRound className="mr-1 inline h-3.5 w-3.5" />
