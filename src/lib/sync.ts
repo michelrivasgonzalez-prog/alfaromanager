@@ -2,7 +2,7 @@ import { marcarPrecuadreConciliado } from "@/lib/turnos";
 import { supabase } from "@/integrations/supabase/client";
 import { CatalogoItem, Cuadre, Settings, normalizeCatalogoOrden, useCuadreStore } from "@/store/cuadreStore";
 import { ensureCloudSession } from "@/lib/cloudBootstrap";
-import { PIN_UNIFICADO_ACTIVO, directorioUnificado, gestionarUsuarioUnificado } from "@/lib/sesionUnificada";
+import { PIN_UNIFICADO_ACTIVO, directorioUnificado, gestionarUsuarioUnificado, sesionUnificadaActual } from "@/lib/sesionUnificada";
 import type { PinUser } from "@/store/pinStore";
 import { unificarCatalogo, unificarCuadre } from "@/lib/unificar";
 import { pullBorradores } from "@/lib/borradores";
@@ -43,7 +43,7 @@ export async function fullSync(role: "admin" | "duena" | "dependiente" | null) {
   await etapa("Dependientes", () => syncDependientes(isAdmin));
   await etapa("Cuadres", () => syncCuadres(isAdmin));
   if (isAdmin) await etapa("Unificación", aplicarUnificacion);
-  await etapa("Borradores", pullBorradores);
+  if (!PIN_UNIFICADO_ACTIVO || isAdmin) await etapa("Borradores", pullBorradores);
 }
 
 /** Unifica productos repetidos/renombrados en catálogo e historial y sube los cambios. */
@@ -142,6 +142,15 @@ export async function deletePinUserRemote(id: string) {
 
 // ---------- Ajustes ----------
 async function syncSettings(isAdmin: boolean) {
+  if (PIN_UNIFICADO_ACTIVO && !isAdmin) {
+    const s = sesionUnificadaActual();
+    if (!s) throw new Error("No hay sesión unificada.");
+    const { data, error } = await (supabase as any).rpc("alfaro_configuracion_dependiente", { token: s.token });
+    if (error) throw error;
+    if (sesionUnificadaActual()?.token !== s.token) return;
+    if (data) useCuadreStore.setState({ settings: { ...useCuadreStore.getInitialState().settings, ...(data.settings ?? {}) }, settingsUpdatedAt: data.updated_at });
+    return;
+  }
   const state = useCuadreStore.getState() as any;
   const localUpdated = new Date(state.settingsUpdatedAt ?? "1970-01-01T00:00:00.000Z").getTime();
   const { data, error } = await (supabase as any)
@@ -181,8 +190,22 @@ export async function pushSettings(settings?: Settings) {
 
 // ---------- Catálogo ----------
 async function syncCatalogo(isAdmin: boolean) {
+  if (PIN_UNIFICADO_ACTIVO && !isAdmin) {
+    const s = sesionUnificadaActual();
+    if (!s) throw new Error("No hay sesión unificada.");
+    const { data, error } = await (supabase as any).rpc("alfaro_catalogo_dependiente", { token: s.token });
+    if (error) throw error;
+    if (sesionUnificadaActual()?.token !== s.token) return;
+    useCuadreStore.setState({ catalogo: normalizeCatalogoOrden((data ?? []).map((r: any) => ({
+      id: r.id, nombre: r.nombre, precio: Number(r.precio), costo: 0,
+      codigoBarras: r.codigo_barras ?? undefined, codigosAdicionales: r.codigos_barras ?? [],
+      fotoUrl: r.foto_url ?? undefined, orden: Number(r.orden ?? 0), categoria: r.categoria ?? undefined,
+      punto: r.punto ?? undefined,
+    }))) });
+    return;
+  }
   // Si un cuadre se cerró sin conexión, su catálogo actualizado se sube primero.
-  if (localStorage.getItem("alfaro-catalogo-pending") === "1") {
+  if (!PIN_UNIFICADO_ACTIVO && localStorage.getItem("alfaro-catalogo-pending") === "1") {
     await pushAllCatalogo();
     localStorage.removeItem("alfaro-catalogo-pending");
   }
@@ -265,7 +288,7 @@ async function syncDependientes(isAdmin: boolean) {
 // ---------- Cuadres ----------
 async function syncCuadres(isAdmin: boolean) {
   // 1) Subir primero los cuadres guardados sin conexión, para no perderlos.
-  await flushPendingCuadres();
+  if (!PIN_UNIFICADO_ACTIVO || isAdmin) await flushPendingCuadres();
 
   const state = useCuadreStore.getState();
   const { data: remote, error } = await (supabase as any)
@@ -284,7 +307,7 @@ async function syncCuadres(isAdmin: boolean) {
   const remoteIds = new Set(remoteList.map((c) => c.id));
   // Conservar los cuadres locales que todavía no se pudieron subir.
   const pending = new Set(useCuadreStore.getState().pendingCuadres ?? []);
-  const localPendientes = useCuadreStore
+  const localPendientes = PIN_UNIFICADO_ACTIVO && !isAdmin ? [] : useCuadreStore
     .getState()
     .history.filter((c) => pending.has(c.id) && !remoteIds.has(c.id));
 
