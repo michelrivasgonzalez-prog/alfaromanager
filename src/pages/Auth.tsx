@@ -7,6 +7,7 @@ import { Coffee, Mail, Cloud, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 import { PinPad } from "@/components/PinPad";
 import { usePinStore } from "@/store/pinStore";
+import { useCuadreStore } from "@/store/cuadreStore";
 import { entrarConPinDeCaja } from "@/lib/cajaSobrantes";
 import { ensureCloudSession } from "@/lib/cloudBootstrap";
 import { pullPinUsers, syncPinUsers } from "@/lib/sync";
@@ -101,7 +102,7 @@ export default function Auth() {
                 required
               />
               <p className="text-[11px] text-muted-foreground">
-                Solo se usa si olvidas tu PIN. Funciona offline.
+                Correo de contacto para recuperación segura cuando esté habilitada.
               </p>
             </div>
             <Button type="submit" className="h-11 w-full rounded-xl gradient-primary">
@@ -254,98 +255,14 @@ function Wrapper({
 }
 
 function Recovery({ onClose }: { onClose: () => void }) {
-  const { users, updatePin } = usePinStore();
-  const admin = users.find((u) => u.role === "admin");
-  const [email, setEmail] = useState("");
-  const [stage, setStage] = useState<"verify" | "newpin" | "confirmpin">("verify");
-  const [busy, setBusy] = useState(false);
-  const [pin1, setPin1] = useState("");
-  const [error, setError] = useState<string | null>(null);
-
-  const verifyEmail = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!admin) return;
-    setBusy(true);
-    setError(null);
-    try {
-      const localOk =
-        admin.recoveryEmail &&
-        admin.recoveryEmail.trim().toLowerCase() === email.trim().toLowerCase();
-      if (!localOk) {
-        setError("Email no coincide con el registrado");
-        return;
-      }
-      setStage("newpin");
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  if (stage === "verify") {
-    return (
-      <Wrapper subtitle="Recuperar PIN">
-        <form onSubmit={verifyEmail} className="space-y-3">
-          <div className="space-y-1">
-            <Label>Email de recuperación</Label>
-            <Input
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              required
-            />
-            {error && <p className="text-xs text-destructive">{error}</p>}
-          </div>
-          <Button
-            type="submit"
-            disabled={busy}
-            className="h-11 w-full rounded-xl gradient-primary"
-          >
-            Verificar
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            onClick={onClose}
-            className="h-10 w-full rounded-xl"
-          >
-            Cancelar
-          </Button>
-        </form>
-      </Wrapper>
-    );
-  }
-  if (stage === "newpin") {
-    return (
-      <Wrapper subtitle="Nuevo PIN de 6 dígitos">
-        <PinPad
-          onComplete={(p) => {
-            setPin1(p);
-            setStage("confirmpin");
-          }}
-        />
-      </Wrapper>
-    );
-  }
   return (
-    <Wrapper subtitle="Confirma el nuevo PIN">
-      <PinPad
-        busy={busy}
-        error={error}
-        onComplete={async (p) => {
-          if (!admin) return;
-          if (p !== pin1) {
-            setError("No coincide");
-            setPin1("");
-            setStage("newpin");
-            return;
-          }
-          setBusy(true);
-          await updatePin(admin.id, p);
-          setBusy(false);
-          toast.success("PIN actualizado. Ingresa con tu nuevo PIN.");
-          onClose();
-        }}
-      />
+    <Wrapper subtitle="Recuperar PIN">
+      <p className="text-sm text-muted-foreground">
+        La recuperación mediante correo está temporalmente deshabilitada hasta
+        disponer de verificación segura. Contacta con la administración para
+        recuperar el acceso.
+      </p>
+      <Button onClick={onClose} className="mt-4 w-full">Volver al acceso</Button>
     </Wrapper>
   );
 }
