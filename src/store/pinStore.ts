@@ -2,7 +2,7 @@ import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { useCuadreStore } from "./cuadreStore";
 import { sessionIsValid, type SessionClock } from "@/lib/sessionClock";
-import { PIN_UNIFICADO_ACTIVO, iniciarSesionUnificada, directorioUnificado, cerrarSesionUnificada, sesionUnificadaActual } from "@/lib/sesionUnificada";
+import { PIN_UNIFICADO_ACTIVO, iniciarSesionUnificada, directorioUnificado, cerrarSesionUnificada, sesionUnificadaActual, gestionarUsuarioUnificado } from "@/lib/sesionUnificada";
 
 export type PinRole = "admin" | "duena" | "dependiente";
 
@@ -76,7 +76,12 @@ export const usePinStore = create<PinState>()(
         },
 
         createUser: async ({ nombre, role, pin, recoveryEmail }) => {
-          if (PIN_UNIFICADO_ACTIVO) throw new Error("La gestión de credenciales requiere el aprovisionamiento seguro.");
+          if (PIN_UNIFICADO_ACTIVO) {
+            const profile = await gestionarUsuarioUnificado("crear", crypto.randomUUID(), { nombre, role, pin });
+            const user = { ...profile, pinHash: "" };
+            set(s => ({ users: [...s.users, user] }));
+            return user;
+          }
           const id = crypto.randomUUID();
           const pinHash = await hashPin(pin, id);
           const user: PinUser = { id, nombre, role, pinHash, recoveryEmail };
@@ -85,7 +90,11 @@ export const usePinStore = create<PinState>()(
         },
 
         updatePin: async (id, newPin) => {
-          if (PIN_UNIFICADO_ACTIVO) throw new Error("El cambio de PIN requiere el aprovisionamiento seguro.");
+          if (PIN_UNIFICADO_ACTIVO) {
+            await gestionarUsuarioUnificado("pin", id, { pin: newPin });
+            if (get().currentUserId === id) get().logout();
+            return true;
+          }
           const u = get().users.find((x) => x.id === id);
           if (!u) return false;
           const pinHash = await hashPin(newPin, id);
