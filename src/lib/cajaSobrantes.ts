@@ -48,6 +48,8 @@ export type AuditoriaFondo = {
 };
 
 type SesionPin = { usuario_id: string; rol: "admin" | "duena"; token: string; vence: string };
+export const PIN_UNIFICADO_ACTIVO = false; // Enable only with the RLS and credential cutover.
+
 type RespuestaPin = SesionPin | { limitado: true } | null;
 
 const cliente = supabase as unknown as {
@@ -98,7 +100,7 @@ function guardarSesion(s: SesionPin | null) {
 export async function salirCaja() {
   const anterior = sesion;
   guardarSesion(null);
-  if (anterior) await cliente.rpc("cerrar_caja_con_pin", { token: anterior.token });
+  if (anterior) await cliente.rpc(PIN_UNIFICADO_ACTIVO ? "alfaro_cerrar_sesion" : "cerrar_caja_con_pin", { token: anterior.token });
 }
 
 usePinStore.subscribe((actual, anterior) => {
@@ -112,7 +114,8 @@ export async function entrarConPinDeCaja(pin: string) {
   const initialId = initial.currentUserId;
   const initialStart = initial.sessionClock?.start;
   if (!await ensureCloudSession()) throw new Error("Conéctate a internet para verificar el PIN de caja.");
-  const { data, error } = await cliente.rpc("iniciar_caja_con_pin", { pin });
+  const { data, error } = await cliente.rpc(PIN_UNIFICADO_ACTIVO ? "alfaro_iniciar_sesion" : "iniciar_caja_con_pin", { pin });
+  if (PIN_UNIFICADO_ACTIVO && data && typeof data === "object" && "error" in data) throw new Error(String(data.error));
   if (error?.code === "PGRST202") return null;
   if (error) throw new Error("No se pudo verificar el PIN de caja.");
   const respuesta = data as RespuestaPin;
@@ -122,7 +125,7 @@ export async function entrarConPinDeCaja(pin: string) {
   const current = usePinStore.getState();
   if (current.currentUserId !== initialId || current.sessionClock?.start !== initialStart ||
       (initialId && (initialId !== respuesta.usuario_id || !sessionIsValid(current.sessionClock, respuesta.rol)))) {
-    await cliente.rpc("cerrar_caja_con_pin", { token: respuesta.token });
+    await cliente.rpc(PIN_UNIFICADO_ACTIVO ? "alfaro_cerrar_sesion" : "cerrar_caja_con_pin", { token: respuesta.token });
     throw new Error("La sesión cambió o el PIN pertenece a otro usuario.");
   }
   // Verificar Caja no debe reiniciar el reloj general ni cambiar de perfil.
@@ -130,7 +133,7 @@ export async function entrarConPinDeCaja(pin: string) {
     ? current.users.find(u => u.id === initialId && u.role === respuesta.rol)
     : current.activarPerfilVerificado(respuesta.usuario_id, respuesta.rol);
   if (!perfil) {
-    await cliente.rpc("cerrar_caja_con_pin", { token: respuesta.token });
+    await cliente.rpc(PIN_UNIFICADO_ACTIVO ? "alfaro_cerrar_sesion" : "cerrar_caja_con_pin", { token: respuesta.token });
     throw new Error("Este perfil de caja no está disponible en el dispositivo. Sincroniza los usuarios e inténtalo de nuevo.");
   }
   guardarSesion(respuesta);
