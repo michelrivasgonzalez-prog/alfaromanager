@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
-import { useCuadreStore } from "./cuadreStore";
+import { useCuadreStore, seleccionarCacheCuadre } from "./cuadreStore";
 import { sessionIsValid, type SessionClock } from "@/lib/sessionClock";
 import { PIN_UNIFICADO_ACTIVO, iniciarSesionUnificada, directorioUnificado, cerrarSesionUnificada, sesionUnificadaActual, gestionarUsuarioUnificado } from "@/lib/sesionUnificada";
 
@@ -117,6 +117,8 @@ export const usePinStore = create<PinState>()(
               const directory = (await directorioUnificado()).map(p => ({ ...p, pinHash: "" }));
               const u = directory.find(p => p.id === s.usuario_id && p.role === s.rol);
               if (!u || sesionUnificadaActual()?.token !== s.token) throw new Error("Perfil no disponible.");
+              await seleccionarCacheCuadre(u.id);
+              if (sesionUnificadaActual()?.token !== s.token) throw new Error("La sesión cambió.");
               set({ users: directory });
               return activar(u);
             } catch (e) {
@@ -148,7 +150,10 @@ export const usePinStore = create<PinState>()(
         },
 
         logout: () => {
-          if (PIN_UNIFICADO_ACTIVO) void cerrarSesionUnificada().catch(console.warn);
+          if (PIN_UNIFICADO_ACTIVO) {
+            void cerrarSesionUnificada().catch(console.warn);
+            void seleccionarCacheCuadre(null).catch(console.warn);
+          }
           void import("@/lib/turnosOperativos").then((m) => m.limpiarSesionTurnos()).catch(console.warn);
           // No dejar suscripciones del usuario anterior activas en el mismo equipo.
           void import("@/lib/notificaciones")
@@ -160,12 +165,16 @@ export const usePinStore = create<PinState>()(
       };
     },
     {
-      name: "alfarocafe-pin",
+      name: PIN_UNIFICADO_ACTIVO ? "alfarocafe-pin-unificado" : "alfarocafe-pin",
       onRehydrateStorage: () => (state) => {
         if (state?.currentUserId) {
           const u = state.users.find((x) => x.id === state.currentUserId);
           if (!sessionIsValid(state.sessionClock, u?.role) || (PIN_UNIFICADO_ACTIVO && sesionUnificadaActual(u?.id)?.rol !== u?.role)) state.logout();
-          else applyRole(u?.role ?? null);
+          else if (PIN_UNIFICADO_ACTIVO) {
+            void seleccionarCacheCuadre(u!.id).then(() => {
+              if (usePinStore.getState().currentUserId === u!.id) applyRole(u!.role);
+            }).catch(() => usePinStore.getState().logout());
+          } else applyRole(u?.role ?? null);
         } else {
           applyRole(null);
         }
