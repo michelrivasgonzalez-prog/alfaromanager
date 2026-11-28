@@ -18,10 +18,21 @@ import { cuadreProtegidoParaUnificacion, detalleErrorSync } from "@/lib/syncSegu
  */
 export async function fullSync(role: "admin" | "duena" | "dependiente" | null) {
   if (!role) return;
+  const { usePinStore } = await import("@/store/pinStore");
+  const initial = usePinStore.getState();
+  const userId = initial.currentUserId;
+  const started = initial.sessionClock?.start;
+  const stillAuthorized = () => {
+    const s = usePinStore.getState();
+    return !!userId && !!started && s.currentUserId === userId &&
+      s.sessionClock?.start === started && s.users.find(u => u.id === userId)?.role === role;
+  };
+  if (!stillAuthorized()) return;
   // La dueña tiene los mismos privilegios que el admin.
   const isAdmin = role === "admin" || role === "duena";
   if (!await ensureCloudSession()) throw new Error("No se pudo iniciar la sesión de nube. Revisa la conexión.");
   const etapa = async (nombre: string, ejecutar: () => Promise<unknown>) => {
+    if (!stillAuthorized()) return;
     try { await ejecutar(); }
     catch (error) { throw new Error(nombre + ": " + detalleErrorSync(error)); }
   };
