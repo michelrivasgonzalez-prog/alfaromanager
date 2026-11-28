@@ -26,54 +26,44 @@ import Buscar from "./pages/Buscar";
 import Auth from "./pages/Auth";
 import NotFound from "./pages/NotFound";
 import { usePinStore } from "@/store/pinStore";
+import { sessionIsValid } from "@/lib/sessionClock";
 
 const queryClient = new QueryClient();
+usePinStore.subscribe((next, previous) => {
+  if (next.currentUserId !== previous.currentUserId ||
+      next.users.find(u => u.id === next.currentUserId)?.role !== previous.users.find(u => u.id === previous.currentUserId)?.role) {
+    void queryClient.cancelQueries();
+    queryClient.clear();
+  }
+});
 
 function RequireAuth({ children }: { children: JSX.Element }) {
   const currentUserId = usePinStore((s) => s.currentUserId);
+  const role = usePinStore((s) => s.users.find(u => u.id === s.currentUserId)?.role);
+  const valid = usePinStore((s) => sessionIsValid(s.sessionClock, role));
   useEffect(() => {
     if (!currentUserId) return;
-    const user = usePinStore.getState().users.find(u => u.id === currentUserId);
-    const idle = (user?.role === "dependiente" ? 60 : 30) * 60_000;
-    const max = (user?.role === "dependiente" ? 24 : 12) * 60 * 60_000;
-    const key = "alfaro-session-clock:" + currentUserId;
-    let clock = { start: Date.now(), last: Date.now() };
-    try {
-      const raw = sessionStorage.getItem(key);
-      if (raw) clock = JSON.parse(raw);
-    } catch { /* storage unavailable */ }
-    const save = () => { try { sessionStorage.setItem(key, JSON.stringify(clock)); } catch {} };
     const check = () => {
-      const now = Date.now();
-      if (now - clock.last >= idle || now - clock.start >= max) {
-        try { sessionStorage.removeItem(key); } catch {}
-        usePinStore.getState().logout();
-        queryClient.clear();
-        return false;
-      }
-      return true;
+      const s = usePinStore.getState();
+      const currentRole = s.users.find(u => u.id === s.currentUserId)?.role;
+      if (s.currentUserId && !sessionIsValid(s.sessionClock, currentRole)) s.logout();
     };
-    const activity = () => {
-      if (!check()) return;
-      clock.last = Date.now();
-      save();
-    };
-    save();
-    check();
+    const activity = () => usePinStore.getState().recordActivity();
     const events = ["pointerdown", "keydown", "touchstart"];
     events.forEach(event => window.addEventListener(event, activity, { passive: true }));
     document.addEventListener("visibilitychange", check);
+    window.addEventListener("focus", check);
     const timer = window.setInterval(check, 1000);
+    check();
     return () => {
       window.clearInterval(timer);
       events.forEach(event => window.removeEventListener(event, activity));
       document.removeEventListener("visibilitychange", check);
-      if (!usePinStore.getState().currentUserId) {
-        try { sessionStorage.removeItem(key); } catch {}
-      }
+      window.removeEventListener("focus", check);
     };
-  }, [currentUserId]);
+  }, [currentUserId, role]);
   if (!currentUserId) return <Navigate to="/auth" replace />;
+  if (!valid) return null;
   return children;
 }
 
