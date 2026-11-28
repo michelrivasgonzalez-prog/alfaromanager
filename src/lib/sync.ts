@@ -63,100 +63,24 @@ async function aplicarUnificacion() {
 }
 
 /**
- * Sincroniza usuarios PIN y elimina duplicados reales.
+ * Actualiza el directorio local desde la nube sin borrar ni sobrescribir perfiles.
  */
-export async function syncPinUsers(isAdmin: boolean) {
+export async function syncPinUsers(_isAdmin: boolean) {
   const { usePinStore } = await import("@/store/pinStore");
-  const state = usePinStore.getState();
-
-  const { data: all, error } = await (supabase as any).from("pin_users").select("*");
-  if (error) throw error;
-  const allRows: any[] = all ?? [];
-  const remoteAlive = allRows.filter((r) => !r.deleted_at);
-
-  const key = (r: any) =>
-    `${(r.nombre || "").trim().toLowerCase()}|${(r.recovery_email || "").trim().toLowerCase()}|${r.role}`;
-  const groups = new Map<string, any[]>();
-  for (const r of remoteAlive) {
-    const k = key(r);
-    if (!groups.has(k)) groups.set(k, []);
-    groups.get(k)!.push(r);
+  const merged: PinUser[] = await pullPinUsers();
+  const current = usePinStore.getState();
+  const before = current.users.find(u => u.id === current.currentUserId);
+  const after = merged.find(u => u.id === current.currentUserId);
+  // Never transfer an authenticated session to a different profile, and never
+  // allow an old local snapshot to overwrite remote credentials.
+  if (current.currentUserId && (!before || !after || before.role !== after.role || before.pinHash !== after.pinHash)) {
+    current.logout();
   }
-  const canonicalById = new Map<string, any>();
-  const toDelete: string[] = allRows.filter((r) => r.deleted_at).map((r) => r.id);
-  for (const rows of groups.values()) {
-    rows.sort(
-      (a, b) => new Date(a.created_at || 0).getTime() - new Date(b.created_at || 0).getTime()
-    );
-    const winner = rows[0];
-    for (const r of rows) canonicalById.set(r.id, winner);
-    for (const r of rows.slice(1)) toDelete.push(r.id);
-  }
-  if (toDelete.length > 0) {
-    const { error: delError } = await (supabase as any).from("pin_users").delete().in("id", toDelete);
-    if (delError) throw delError;
-  }
-
-  const aliveAfterDedupe = remoteAlive.filter((r) => !toDelete.includes(r.id));
-  const remoteIds = new Set(aliveAfterDedupe.map((r) => r.id));
-  const existing = state.users.filter((u) => remoteIds.has(u.id));
-  if (existing.length > 0) {
-    const { error: upError } = await (supabase as any).from("pin_users").upsert(
-      existing.map((u) => ({
-        id: u.id,
-        nombre: u.nombre,
-        role: u.role,
-        pin_hash: u.pinHash,
-        recovery_email: u.recoveryEmail ?? null,
-      }))
-    );
-    if (upError) throw upError;
-  }
-  const brandNew = state.users.filter((u) => !remoteIds.has(u.id));
-  if (brandNew.length > 0 && isAdmin) {
-    const { error: newError } = await (supabase as any).from("pin_users").upsert(
-      brandNew.map((u) => ({
-        id: u.id,
-        nombre: u.nombre,
-        role: u.role,
-        pin_hash: u.pinHash,
-        recovery_email: u.recoveryEmail ?? null,
-      }))
-    );
-    if (newError) throw newError;
-  }
-
-  const finalRows = [...aliveAfterDedupe, ...(isAdmin ? brandNew.map((u) => ({
-    id: u.id,
-    nombre: u.nombre,
-    role: u.role,
-    pin_hash: u.pinHash,
-    recovery_email: u.recoveryEmail ?? null,
-  })) : [])];
-  const merged: any[] = finalRows.map((r: any) => ({
-    id: r.id,
-    nombre: r.nombre,
-    role: r.role as any,
-    pinHash: r.pin_hash,
-    recoveryEmail: r.recovery_email ?? undefined,
-  }));
-  if (!isAdmin) for (const u of brandNew) merged.push(u);
-
-  let nextCurrent = state.currentUserId;
-  if (nextCurrent && toDelete.includes(nextCurrent)) {
-    const canonical = canonicalById.get(nextCurrent);
-    nextCurrent = canonical ? canonical.id : null;
-  }
-  usePinStore.setState({ users: merged, currentUserId: nextCurrent });
+  usePinStore.setState({ users: merged });
 }
 
-/**
- * Descarga usuarios PIN desde la nube. Se usa al abrir la app en un
- * dispositivo nuevo (local vacío) para saber si ya hay una cuenta creada
- * y mostrar la pantalla de PIN en lugar del registro.
- */
-export async function pullPinUsers() {
-  await ensureCloudSession();
+export async function pullPinUsers(): Promise<PinUser[]> {
+  if (!await ensureCloudSession()) throw new Error("No hay sesión de nube disponible.");
   const { data, error } = await (supabase as any)
     .from("pin_users")
     .select("*")
@@ -172,21 +96,26 @@ export async function pullPinUsers() {
 }
 
 export async function pushPinUser(u: PinUser) {
-  await ensureCloudSession();
-  const { error } = await (supabase as any).from("pin_users").upsert({
-    id: u.id,
-    nombre: u.nombre,
-    role: u.role,
-    pin_hash: u.pinHash,
-    recovery_email: u.recoveryEmail ?? null,
-    deleted_at: null,
-  });
+  if (!await ensureCloudSession()) throw new Error("Conéctate a internet para guardar el usuario.");
+  const table = () => (supabase as any).from("pin_users");
+  const { data: previous, error: readError } = await table().select("id, deleted_at").eq("id", u.id).maybeSingle();
+  if (readError) throw readError;
+  if (previous?.deleted_at) throw new Error("Este usuario fue eliminado. No se puede reactivar desde una copia antigua.");
+  const values = { nombre: u.nombre, role: u.role, pin_hash: u.pinHash, recovery_email: u.recoveryEmail ?? null };
+  if (!previous) {
+    const { error } = await table().insert({ id: u.id, ...values });
+    if (error) throw error;
+    return;
+  }
+  const { data, error } = await table().update(values).eq("id", u.id).is("deleted_at", null).select("id");
   if (error) throw error;
+  if (!data?.length) throw new Error("El usuario ya no está activo.");
 }
 
 export async function deletePinUserRemote(id: string) {
-  await ensureCloudSession();
-  const { error } = await (supabase as any).from("pin_users").delete().eq("id", id);
+  if (!await ensureCloudSession()) throw new Error("Conéctate a internet para eliminar el usuario.");
+  const { error } = await (supabase as any).from("pin_users")
+    .update({ deleted_at: new Date().toISOString() }).eq("id", id).is("deleted_at", null);
   if (error) throw error;
 }
 
