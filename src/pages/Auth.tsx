@@ -195,7 +195,17 @@ export default function Auth() {
           setBusy(true);
           setError(null);
           try {
-                        const u = await login(p);
+            // En línea, no aceptar credenciales antiguas si la nube confirma
+            // un cambio. Sin red se conserva el acceso local previamente configurado.
+            if (navigator.onLine) {
+              try {
+                const remote = await pullPinUsers();
+                usePinStore.setState({ users: remote });
+              } catch {
+                // El modo offline existente se conserva; no autoriza RPC protegidas.
+              }
+            }
+            const u = await login(p);
             if (u) {
               // Si es dependiente, verificar si está inactiva en los ajustes
               if (u.role === "dependiente") {
