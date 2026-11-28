@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import InstallPrompt from "@/components/InstallPrompt";
 import PWAUpdateManager from "@/components/PWAUpdateManager";
@@ -30,6 +31,48 @@ const queryClient = new QueryClient();
 
 function RequireAuth({ children }: { children: JSX.Element }) {
   const currentUserId = usePinStore((s) => s.currentUserId);
+  useEffect(() => {
+    if (!currentUserId) return;
+    const user = usePinStore.getState().users.find(u => u.id === currentUserId);
+    const idle = (user?.role === "dependiente" ? 60 : 30) * 60_000;
+    const max = (user?.role === "dependiente" ? 24 : 12) * 60 * 60_000;
+    const key = "alfaro-session-clock:" + currentUserId;
+    let clock = { start: Date.now(), last: Date.now() };
+    try {
+      const raw = sessionStorage.getItem(key);
+      if (raw) clock = JSON.parse(raw);
+    } catch { /* storage unavailable */ }
+    const save = () => { try { sessionStorage.setItem(key, JSON.stringify(clock)); } catch {} };
+    const check = () => {
+      const now = Date.now();
+      if (now - clock.last >= idle || now - clock.start >= max) {
+        try { sessionStorage.removeItem(key); } catch {}
+        usePinStore.getState().logout();
+        queryClient.clear();
+        return false;
+      }
+      return true;
+    };
+    const activity = () => {
+      if (!check()) return;
+      clock.last = Date.now();
+      save();
+    };
+    save();
+    check();
+    const events = ["pointerdown", "keydown", "touchstart"];
+    events.forEach(event => window.addEventListener(event, activity, { passive: true }));
+    document.addEventListener("visibilitychange", check);
+    const timer = window.setInterval(check, 1000);
+    return () => {
+      window.clearInterval(timer);
+      events.forEach(event => window.removeEventListener(event, activity));
+      document.removeEventListener("visibilitychange", check);
+      if (!usePinStore.getState().currentUserId) {
+        try { sessionStorage.removeItem(key); } catch {}
+      }
+    };
+  }, [currentUserId]);
   if (!currentUserId) return <Navigate to="/auth" replace />;
   return children;
 }
