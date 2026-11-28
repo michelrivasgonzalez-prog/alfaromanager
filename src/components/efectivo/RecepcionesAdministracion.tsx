@@ -1,3 +1,5 @@
+import { usePinStore } from "@/store/pinStore";
+import { PIN_UNIFICADO_ACTIVO } from "@/lib/sesionUnificada";
 import { Fragment, useState, useEffect } from "react";
 import { separarEntregas } from "@/lib/cuadreVista";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -129,7 +131,13 @@ export default function RecepcionesAdministracion({entregaAviso}:{entregaAviso?:
         </Button>
       </div>
 
-      {!verificado && (
+      {PIN_UNIFICADO_ACTIVO && !verificado && (
+        <div className="space-y-2 rounded-xl border border-border bg-muted/30 p-3">
+          <p className="text-xs text-muted-foreground">La sesión no está disponible para recibir efectivo.</p>
+          <Button variant="outline" size="sm" onClick={() => usePinStore.getState().logout()}>Volver al acceso general</Button>
+        </div>
+      )}
+      {!PIN_UNIFICADO_ACTIVO && !verificado && (
         <div className="space-y-2 rounded-xl border border-border bg-muted/30 p-3">
           <p className="text-xs text-muted-foreground">Confirma tu PIN administrativo para recibir dinero.</p>
           <div className="flex gap-2">

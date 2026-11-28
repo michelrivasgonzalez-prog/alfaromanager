@@ -1,6 +1,7 @@
+import { PIN_UNIFICADO_ACTIVO } from "@/lib/sesionUnificada";
 import { puntoHabitual, sortProductos, catLabel, type GastoCategoria } from "@/store/cuadreStore";
 import BarcodeScanner from "@/components/BarcodeScanner";
-import { type TurnoOperativo, relevarTurnoOperativo } from "@/lib/turnosOperativos";
+import { type TurnoOperativo, relevarTurnoOperativo, validarReceptorUnificado } from "@/lib/turnosOperativos";
 import { useQuery } from "@tanstack/react-query";
 import { listarEntregasEfectivo, recogidaDesdeEntrega, codigoEntrega, formatoDinero } from "@/lib/entregasEfectivo";
 import { buscarPorCodigo, buscarDuplicadoCatalogo, limpiarCodigoBarras, esCodigoBarrasValido, normalizarNombreProducto } from "@/lib/codigosBarras";
@@ -245,6 +246,7 @@ export function PrecuadreDependiente({
   const [entranteNombre, setEntranteNombre] = useState("");
   const [pinInput, setPinInput] = useState("");
   const [pinValidado, setPinValidado] = useState(false);
+  const [receptorValidadoId, setReceptorValidadoId] = useState<string | null>(null);
   const [tieneFirma, setTieneFirma] = useState(false);
   const [firmaDataUrl, setFirmaDataUrl] = useState<string>();
 
@@ -508,6 +510,22 @@ export function PrecuadreDependiente({
       return;
     }
 
+    if (PIN_UNIFICADO_ACTIVO) {
+      setReceptorValidadoId(null);
+      try {
+        const actor = usePinStore.getState().currentUserId;
+        if (!actor) throw new Error("Vuelve al acceso general.");
+        const id = await validarReceptorUnificado(actor, turnoOperativo.id, tipoRelevo, entranteNombre, pin);
+        setReceptorValidadoId(id);
+        setPinValidado(true);
+        toast.success("PIN del receptor validado");
+      } catch (e) {
+        setPinValidado(false);
+        setPinInput("");
+        toast.error(e instanceof Error ? e.message : "No se pudo validar al receptor");
+      }
+      return;
+    }
     const usuarios = usePinStore
       .getState()
       .users.filter((usuario) =>
@@ -777,8 +795,8 @@ export function PrecuadreDependiente({
             : u.role === "dependiente" &&
               u.nombre.trim().toLowerCase() === entranteNombre.trim().toLowerCase()
         );
-        let receptorId: string | undefined;
-        for (const receptor of receptores) {
+        let receptorId: string | undefined = PIN_UNIFICADO_ACTIVO ? receptorValidadoId ?? undefined : undefined;
+        for (const receptor of PIN_UNIFICADO_ACTIVO ? [] : receptores) {
           if ((await hashPin(pinInput, receptor.id)) === receptor.pinHash) {
             receptorId = receptor.id;
             break;

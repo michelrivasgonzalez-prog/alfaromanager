@@ -9,6 +9,7 @@ import { PinPad } from "@/components/PinPad";
 import { usePinStore } from "@/store/pinStore";
 import { useCuadreStore } from "@/store/cuadreStore";
 import { entrarConPinDeCaja } from "@/lib/cajaSobrantes";
+import { PIN_UNIFICADO_ACTIVO } from "@/lib/sesionUnificada";
 import { ensureCloudSession } from "@/lib/cloudBootstrap";
 import { pullPinUsers, pushPinUser } from "@/lib/sync";
 
@@ -32,7 +33,7 @@ export default function Auth() {
   // y mostramos la pantalla de PIN.
   useEffect(() => {
     (async () => {
-      if (users.length > 0) {
+      if (PIN_UNIFICADO_ACTIVO || users.length > 0) {
         setCheckingCloud(false);
         return;
       }
@@ -60,7 +61,7 @@ export default function Auth() {
 
   if (currentUserId) return <Navigate to="/" replace />;
 
-  if (checkingCloud && users.length === 0) {
+  if (!PIN_UNIFICADO_ACTIVO && checkingCloud && users.length === 0) {
     return (
       <Wrapper subtitle="Buscando cuenta en la nube…">
         <div className="flex flex-col items-center gap-3 py-6 text-muted-foreground">
@@ -71,7 +72,7 @@ export default function Auth() {
     );
   }
 
-  if (users.length === 0 && !cloudChecked) {
+  if (!PIN_UNIFICADO_ACTIVO && users.length === 0 && !cloudChecked) {
     return (
       <Wrapper subtitle="No se pudo verificar la cuenta">
         <p className="text-sm text-muted-foreground">Conéctate a internet para verificar los usuarios existentes. No se creará una cuenta nueva sin comprobar la nube.</p>
@@ -81,7 +82,7 @@ export default function Auth() {
   }
 
   // ---- Onboarding: solo con directorio remoto y local confirmados vacíos ----
-  if (users.length === 0) {
+  if (!PIN_UNIFICADO_ACTIVO && users.length === 0) {
     if (step === "form") {
       return (
         <Wrapper subtitle="Crea tu cuenta de administrador">
@@ -197,7 +198,7 @@ export default function Auth() {
           try {
             // En línea, no aceptar credenciales antiguas si la nube confirma
             // un cambio. Sin red se conserva el acceso local previamente configurado.
-            if (navigator.onLine) {
+            if (!PIN_UNIFICADO_ACTIVO && navigator.onLine) {
               try {
                 const remote = await pullPinUsers();
                 usePinStore.setState({ users: remote });
@@ -219,12 +220,14 @@ export default function Auth() {
               }
 
               // Si es admin o dueña, activar la caja con este mismo PIN automáticamente
-              if (u.role === "admin" || u.role === "duena") {
-                await entrarConPinDeCaja(p).catch(console.warn);
+              if (!PIN_UNIFICADO_ACTIVO && (u.role === "admin" || u.role === "duena")) {
+                const caja = await entrarConPinDeCaja(p).catch(() => null);
+                if (!caja) toast.info("Caja requiere una credencial autorizada mientras termina la transición.");
               }
               toast.success(`Hola, ${u.nombre}`);
               return;
             }
+            if (PIN_UNIFICADO_ACTIVO) { setError("PIN incorrecto"); return; }
             // Fallback por si inicia con PIN validado desde el servidor
             const deCaja = await entrarConPinDeCaja(p);
             if (deCaja) {

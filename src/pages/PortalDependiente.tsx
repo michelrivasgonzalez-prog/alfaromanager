@@ -1,3 +1,5 @@
+import { usePinStore } from "@/store/pinStore";
+import { PIN_UNIFICADO_ACTIVO } from "@/lib/sesionUnificada";
 import { useState, useMemo } from "react";
 import { seleccionarTurnoPropio } from "@/lib/cuadreVista";
 import { useCuadreStore, calcCuadre, sortProductos, puntoHabitual } from "@/store/cuadreStore";
@@ -188,7 +190,7 @@ export default function PortalDependiente() {
           <div className="alfaro-surface space-y-3 p-5 text-center">
             <Wallet className="mx-auto h-8 w-8 text-muted-foreground"/>
             <p className="text-sm font-bold">
-              {!verificado || !!errorTurnos ? "Verifica primero tu PIN" :
+              {!verificado || !!errorTurnos ? (PIN_UNIFICADO_ACTIVO ? "Comprueba tu sesión" : "Verifica primero tu PIN") :
                 "No tienes un turno activo para entregar efectivo."}
             </p>
             <p className="text-xs text-muted-foreground">
@@ -277,7 +279,12 @@ export default function PortalDependiente() {
       {/* Turno en curso */}
       {tab === "turno" && (
         <div className="space-y-4">
-          {!verificado || !!errorTurnos ? (
+          {(!verificado || !!errorTurnos) && PIN_UNIFICADO_ACTIVO ? (
+            <div className="alfaro-surface space-y-3 p-4">
+              <p className="text-sm text-muted-foreground">{errorTurnos?.message ?? "La sesión operativa no está disponible."}</p>
+              <Button variant="outline" size="sm" onClick={() => verificado ? void recargar() : usePinStore.getState().logout()}>{verificado ? "Reintentar" : "Volver al acceso general"}</Button>
+            </div>
+          ) : !verificado || !!errorTurnos ? (
             <div className="alfaro-surface space-y-3 p-4">
               <div className="flex items-center gap-2">
                 <Clock className="h-5 w-5 text-secondary" />

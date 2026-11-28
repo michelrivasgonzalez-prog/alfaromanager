@@ -1,5 +1,7 @@
 import { supabase } from "@/integrations/supabase/client";
 import { ensureCloudSession } from "@/lib/cloudBootstrap";
+import { PIN_UNIFICADO_ACTIVO, sesionUnificadaActual } from "@/lib/sesionUnificada";
+import { usePinStore } from "@/store/pinStore";
 
 export type CategoriaNotificacion = "precuadres" | "caja" | "stock" | "cxc" | "auditoria";
 export type PreferenciasNotificaciones = Record<CategoriaNotificacion, boolean>;
@@ -50,6 +52,7 @@ export function idDispositivoNotificaciones(): string {
 }
 
 export function sesionActualNotificaciones(usuarioId?: string | null): SesionNotificacion | null {
+  if (PIN_UNIFICADO_ACTIVO) return sesionUnificadaActual(usuarioId);
   try {
     const raw = localStorage.getItem(SESSION_KEY);
     if (!raw) return null;
@@ -69,6 +72,11 @@ export function sesionActualNotificaciones(usuarioId?: string | null): SesionNot
  * continúa funcionando y el usuario puede reintentar al volver a iniciar.
  */
 export async function iniciarNotificacionesConPin(usuarioId: string, pin: string): Promise<void> {
+  if (PIN_UNIFICADO_ACTIVO) {
+    if (!sesionUnificadaActual(usuarioId)) throw new Error("Vuelve a iniciar sesión desde el acceso general.");
+    return;
+  }
+  const before = usePinStore.getState().sessionClock?.start;
   const anterior = sesionActualNotificaciones();
   if (anterior && anterior.usuario_id !== usuarioId) {
     localStorage.removeItem(SESSION_KEY);
@@ -76,7 +84,9 @@ export async function iniciarNotificacionesConPin(usuarioId: string, pin: string
   const respuesta = await rpc<{token?:string;usuario_id?:string;vence?:string;error?:string}>(
     "alfaro_notif_iniciar", { p_usuario_id: usuarioId, p_pin: pin }
   );
-  if (respuesta.error || !respuesta.token || !respuesta.usuario_id || !respuesta.vence) {
+  const current = usePinStore.getState();
+  if (current.currentUserId !== usuarioId || current.sessionClock?.start !== before) throw new Error("La sesión cambió.");
+  if (respuesta.error || !respuesta.token || respuesta.usuario_id !== usuarioId || !respuesta.vence) {
     throw new Error(respuesta.error || "No se pudo asociar el PIN con este dispositivo.");
   }
   localStorage.setItem(SESSION_KEY, JSON.stringify({
@@ -88,6 +98,7 @@ export async function iniciarNotificacionesConPin(usuarioId: string, pin: string
 }
 
 export async function cerrarSesionNotificaciones(): Promise<void> {
+  if (PIN_UNIFICADO_ACTIVO) return;
   const sesion = sesionActualNotificaciones();
   localStorage.removeItem(SESSION_KEY);
   window.dispatchEvent(new CustomEvent("alfaro:notificaciones-sesion"));

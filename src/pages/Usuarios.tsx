@@ -1,3 +1,4 @@
+import { PIN_UNIFICADO_ACTIVO } from "@/lib/sesionUnificada";
 import { useState } from "react";
 import { usePinStore, PinRole, PinUser, hashPin } from "@/store/pinStore";
 import { useAuth } from "@/hooks/useAuth";
@@ -175,12 +176,12 @@ export default function Usuarios() {
                 variant="ghost"
                 className="h-8 w-8"
                 title="Renombrar"
-                onClick={() => {
+                onClick={async () => {
                   const v = prompt("Nuevo nombre", u.nombre);
                   if (v && v.trim()) {
-                    updateUser(u.id, { nombre: v.trim() });
                     const next = { ...u, nombre: v.trim() };
-                    pushPinUser(next).catch((e) => toast.error(e.message));
+                    try { await pushPinUser(next); updateUser(u.id, { nombre: next.nombre }); }
+                    catch (e) { toast.error(e instanceof Error ? e.message : "No se pudo guardar"); }
                   }
                 }}
               >
@@ -191,10 +192,10 @@ export default function Usuarios() {
                   size="icon"
                   variant="ghost"
                   className="h-8 w-8 text-destructive"
-                  onClick={() => {
+                  onClick={async () => {
                     if (!confirm(`¿Eliminar a ${u.nombre}?`)) return;
-                    removeUser(u.id);
-                    deletePinUserRemote(u.id).catch((e) => toast.error(e.message));
+                    try { await deletePinUserRemote(u.id); removeUser(u.id); }
+                    catch (e) { toast.error(e instanceof Error ? e.message : "No se pudo eliminar"); }
                   }}
                 >
                   <Trash2 className="h-4 w-4" />
@@ -321,8 +322,10 @@ export default function Usuarios() {
             <ChangePinForm
               user={pinUser}
               onDone={async (pin) => {
-                const pinHash = await hashPin(pin, pinUser.id);
-                await pushPinUser({ ...pinUser, pinHash });
+                if (!PIN_UNIFICADO_ACTIVO) {
+                  const pinHash = await hashPin(pin, pinUser.id);
+                  await pushPinUser({ ...pinUser, pinHash });
+                }
                 await updatePin(pinUser.id, pin);
                 toast.success("PIN actualizado");
                 setPinUser(null);
@@ -361,7 +364,7 @@ export default function Usuarios() {
             if (cuenta && cuenta.role !== "dependiente") throw Error("El nombre pertenece a otro usuario.");
             if (usePinStore.getState().users.some(v=>key(v.nombre)===key(newName)&&v.id!==cuenta?.id)) throw Error("El nombre ya tiene otra cuenta PIN.");
             if ((!cuenta || data.pin) && !/^\d{6}$/.test(data.pin ?? "")) throw Error("Asigna un PIN de seis dígitos.");
-            if(data.pin) {
+            if(data.pin && !PIN_UNIFICADO_ACTIVO) {
               for(const otro of usePinStore.getState().users) if(otro.id!==cuenta?.id && await hashPin(data.pin,otro.id)===otro.pinHash) throw Error("Ese PIN ya está asignado a otro usuario.");
             }
             if(!oldName) {
@@ -372,13 +375,13 @@ export default function Usuarios() {
               updateDependiente(oldName,newName);
             }
             if(cuenta) {
-              const pinHash = data.pin ? await hashPin(data.pin,cuenta.id) : cuenta.pinHash;
+              const pinHash = !PIN_UNIFICADO_ACTIVO && data.pin ? await hashPin(data.pin,cuenta.id) : cuenta.pinHash;
               await pushPinUser({...cuenta,nombre:newName,pinHash});
               if(data.pin) await updatePin(cuenta.id,data.pin);
               updateUser(cuenta.id,{nombre:newName});
             } else {
               const nuevoUsuario = await createUser({nombre:newName,role:"dependiente",pin:data.pin!});
-              await pushPinUser(nuevoUsuario);
+              if (!PIN_UNIFICADO_ACTIVO) await pushPinUser(nuevoUsuario);
             }
             if(oldName && oldName!==newName) await deleteDependiente(oldName);
             const actuales=useCuadreStore.getState().settings;
@@ -649,10 +652,12 @@ function CrearPinDependienteForm({ nombre, onDone }: { nombre: string; onDone: (
             setStage("pin");
             return;
           }
-          const created = await createUser({ nombre, role: "dependiente", pin: p });
-          pushPinUser(created).catch((e) => toast.error(e.message));
-          toast.success(`PIN creado para ${nombre}`);
-          onDone();
+          try {
+            const created = await createUser({ nombre, role: "dependiente", pin: p });
+            if (!PIN_UNIFICADO_ACTIVO) await pushPinUser(created);
+            toast.success(`PIN creado para ${nombre}`);
+            onDone();
+          } catch (e) { setError(e instanceof Error ? e.message : "No se pudo crear el usuario"); }
         }}
       />
     </div>
@@ -732,10 +737,12 @@ function NewUserForm({ onDone }: { onDone: () => void }) {
             setStage("pin");
             return;
           }
-          const created = await createUser({ nombre: nombre.trim(), role, pin: p });
-          pushPinUser(created).catch((e) => toast.error(e.message));
-          toast.success("Usuario creado");
-          onDone();
+          try {
+            const created = await createUser({ nombre: nombre.trim(), role, pin: p });
+            if (!PIN_UNIFICADO_ACTIVO) await pushPinUser(created);
+            toast.success("Usuario creado");
+            onDone();
+          } catch (e) { setError(e instanceof Error ? e.message : "No se pudo crear el usuario"); }
         }}
       />
     </div>
