@@ -10,12 +10,12 @@ import { usePinStore } from "@/store/pinStore";
 import { useCuadreStore } from "@/store/cuadreStore";
 import { entrarConPinDeCaja } from "@/lib/cajaSobrantes";
 import { ensureCloudSession } from "@/lib/cloudBootstrap";
-import { pullPinUsers, syncPinUsers } from "@/lib/sync";
+import { pullPinUsers, pushPinUser } from "@/lib/sync";
 
 export default function Auth() {
   const nav = useNavigate();
   const { users, currentUserId, createUser, login } = usePinStore();
-  const hasAdmin = users.some((u) => u.role === "admin");
+  const [cloudChecked, setCloudChecked] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [checkingCloud, setCheckingCloud] = useState(true);
@@ -40,12 +40,13 @@ export default function Auth() {
         const ok = await ensureCloudSession();
         if (!ok) return;
         const remote = await pullPinUsers();
+        setCloudChecked(true);
         if (remote.length > 0) {
           usePinStore.setState({ users: remote });
           toast.success("Cuenta encontrada en la nube. Ingresa tu PIN.");
         }
       } catch {
-        // silencioso: sin red, seguirá el flujo local
+        // Sin confirmación remota, no se permite crear un administrador.
       } finally {
         setCheckingCloud(false);
       }
@@ -70,8 +71,17 @@ export default function Auth() {
     );
   }
 
-  // ---- Onboarding (no admin yet, local + cloud vacíos) ----
-  if (!hasAdmin) {
+  if (users.length === 0 && !cloudChecked) {
+    return (
+      <Wrapper subtitle="No se pudo verificar la cuenta">
+        <p className="text-sm text-muted-foreground">Conéctate a internet para verificar los usuarios existentes. No se creará una cuenta nueva sin comprobar la nube.</p>
+        <Button onClick={() => window.location.reload()} className="mt-4 w-full">Reintentar</Button>
+      </Wrapper>
+    );
+  }
+
+  // ---- Onboarding: solo con directorio remoto y local confirmados vacíos ----
+  if (users.length === 0) {
     if (step === "form") {
       return (
         <Wrapper subtitle="Crea tu cuenta de administrador">
@@ -139,15 +149,22 @@ export default function Auth() {
             }
             setBusy(true);
             try {
+              if (!await ensureCloudSession() || (await pullPinUsers()).length !== 0) {
+                throw new Error("Ya existe una cuenta o no se pudo verificar la nube. Recarga la aplicación.");
+              }
               const u = await createUser({
                 nombre: nombre.trim(),
                 role: "admin",
                 pin: p,
                 recoveryEmail: recoveryEmail.trim(),
               });
+              try {
+                await pushPinUser(u);
+              } catch (err) {
+                usePinStore.getState().removeUser(u.id);
+                throw err;
+              }
               await login(p);
-              // Sube el nuevo usuario a la nube para que otros dispositivos lo vean
-              syncPinUsers(true).catch(console.warn);
               toast.success(`Bienvenido, ${u.nombre}`);
             } catch (err: any) {
               setError(err.message || "Error");
