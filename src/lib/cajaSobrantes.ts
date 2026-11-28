@@ -66,9 +66,11 @@ function cargarSesionGuardada(): SesionPin | null {
     const parsed = JSON.parse(raw) as SesionPin;
     const state = usePinStore.getState();
     const user = state.users.find(u => u.id === state.currentUserId);
-    if (parsed && parsed.vence && Date.parse(parsed.vence) > Date.now() &&
-        user?.id === parsed.usuario_id && user?.role === parsed.rol &&
-        sessionIsValid(state.sessionClock, user?.role)) {
+    const expires = Date.parse(parsed?.vence ?? "");
+    if (parsed?.token && Number.isFinite(expires) && expires > Date.now() &&
+        (!usePinStore.persist.hasHydrated() ||
+          (user?.id === parsed.usuario_id && user?.role === parsed.rol &&
+           sessionIsValid(state.sessionClock, user?.role)))) {
       return parsed;
     }
     localStorage.removeItem(CAJA_STORAGE_KEY);
@@ -103,10 +105,19 @@ export async function salirCaja() {
   if (anterior) await cliente.rpc(PIN_UNIFICADO_ACTIVO ? "alfaro_cerrar_sesion" : "cerrar_caja_con_pin", { token: anterior.token });
 }
 
-usePinStore.subscribe((actual, anterior) => {
-  if (actual.currentUserId !== anterior.currentUserId && sesion) {
+function validarCajaConPerfil() {
+  if (!sesion || !usePinStore.persist.hasHydrated()) return;
+  const state = usePinStore.getState();
+  const user = state.users.find(u => u.id === state.currentUserId);
+  if (user?.id !== sesion.usuario_id || user?.role !== sesion.rol ||
+      !sessionIsValid(state.sessionClock, user?.role)) {
     void salirCaja().catch(console.warn);
   }
+}
+usePinStore.persist.onFinishHydration(validarCajaConPerfil);
+usePinStore.subscribe((actual, anterior) => {
+  if (actual.currentUserId !== anterior.currentUserId || actual.users !== anterior.users ||
+      actual.sessionClock !== anterior.sessionClock) validarCajaConPerfil();
 });
 
 export async function entrarConPinDeCaja(pin: string) {
@@ -147,7 +158,7 @@ async function rpcCaja<T>(nombre: string, args: Record<string, unknown>): Promis
   if (!actual || Date.parse(actual.vence) <= Date.now() || user?.id !== actual.usuario_id ||
       user?.role !== actual.rol || !sessionIsValid(state.sessionClock, user?.role)) {
     void salirCaja().catch(console.warn);
-    throw new Error("Vuelve a entrar a la aplicación con tu PIN de caja.");
+    throw new Error("Vuelve a iniciar sesión desde el acceso general.");
   }
   const { data, error } = await cliente.rpc(nombre, { ...args, token: actual.token });
   if (error?.code === "42501" && sesion === actual) void salirCaja().catch(console.warn);
