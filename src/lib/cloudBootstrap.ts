@@ -1,39 +1,30 @@
 import { supabase } from "@/integrations/supabase/client";
 
-/**
- * Sincronización compartida sin correo.
- *
- * Estrategia: cada dispositivo abre una sesión anónima en Supabase.
- * Las políticas RLS de las tablas de negocio son `USING(true)` para
- * usuarios autenticados, por lo que TODOS los dispositivos comparten
- * los mismos datos (una sola cuenta lógica del negocio).
- *
- * Ventajas:
- *  - No pide correo ni contraseña.
- *  - Multi-dispositivo out-of-the-box.
- *  - Sincronización automática al arrancar la app.
- */
 let ensuring: Promise<boolean> | null = null;
+let retryAfter = 0;
 
 export async function ensureCloudSession(): Promise<boolean> {
   if (ensuring) return ensuring;
   ensuring = (async () => {
     try {
-      const { data } = await supabase.auth.getSession();
-      if (data.session) return true;
-      const { error } = await supabase.auth.signInAnonymously();
-      if (error) {
-        console.warn("Cloud session unavailable:", error.message);
-        return false;
+      const { data, error } = await supabase.auth.getSession();
+      if (error) throw error;
+      if (data.session) {
+        if (data.session.access_token && (data.session.expires_at ?? 0) > Date.now() / 1000 + 60) return true;
+        const renewed = await supabase.auth.refreshSession();
+        if (renewed.error) throw renewed.error;
+        return Boolean(renewed.data.session?.access_token);
       }
-      return true;
-    } catch (e) {
-      console.warn("Cloud bootstrap error:", e);
+      if (!navigator.onLine || Date.now() < retryAfter) return false;
+      retryAfter = Date.now() + 60_000;
+      const result = await supabase.auth.signInAnonymously();
+      if (result.error) throw result.error;
+      return Boolean(result.data.session?.access_token);
+    } catch (error) {
+      console.warn("Cloud session unavailable:", error);
       return false;
-    } finally {
-      // permitir reintento en próxima llamada
-      setTimeout(() => (ensuring = null), 2000);
     }
   })();
-  return ensuring;
+  try { return await ensuring; }
+  finally { ensuring = null; }
 }
