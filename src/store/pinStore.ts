@@ -2,6 +2,7 @@ import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { useCuadreStore } from "./cuadreStore";
 import { sessionIsValid, type SessionClock } from "@/lib/sessionClock";
+import { PIN_UNIFICADO_ACTIVO, iniciarSesionUnificada, directorioUnificado, cerrarSesionUnificada, sesionUnificadaActual } from "@/lib/sesionUnificada";
 
 export type PinRole = "admin" | "duena" | "dependiente";
 
@@ -75,6 +76,7 @@ export const usePinStore = create<PinState>()(
         },
 
         createUser: async ({ nombre, role, pin, recoveryEmail }) => {
+          if (PIN_UNIFICADO_ACTIVO) throw new Error("La gestión de credenciales requiere el aprovisionamiento seguro.");
           const id = crypto.randomUUID();
           const pinHash = await hashPin(pin, id);
           const user: PinUser = { id, nombre, role, pinHash, recoveryEmail };
@@ -83,6 +85,7 @@ export const usePinStore = create<PinState>()(
         },
 
         updatePin: async (id, newPin) => {
+          if (PIN_UNIFICADO_ACTIVO) throw new Error("El cambio de PIN requiere el aprovisionamiento seguro.");
           const u = get().users.find((x) => x.id === id);
           if (!u) return false;
           const pinHash = await hashPin(newPin, id);
@@ -99,6 +102,19 @@ export const usePinStore = create<PinState>()(
         },
 
         login: async (pin) => {
+          if (PIN_UNIFICADO_ACTIVO) {
+            const s = await iniciarSesionUnificada(pin);
+            try {
+              const directory = (await directorioUnificado()).map(p => ({ ...p, pinHash: "" }));
+              const u = directory.find(p => p.id === s.usuario_id && p.role === s.rol);
+              if (!u || sesionUnificadaActual()?.token !== s.token) throw new Error("Perfil no disponible.");
+              set({ users: directory });
+              return activar(u);
+            } catch (e) {
+              if (sesionUnificadaActual()?.token === s.token) await cerrarSesionUnificada();
+              throw e;
+            }
+          }
           for (const u of get().users) {
             const h = await hashPin(pin, u.id);
             if (h === u.pinHash) {
@@ -117,11 +133,13 @@ export const usePinStore = create<PinState>()(
         },
 
         activarPerfilVerificado: (id, rol) => {
+          if (PIN_UNIFICADO_ACTIVO) return null;
           const perfil = get().users.find((u) => u.id === id && u.role === rol);
           return perfil ? activar(perfil) : null;
         },
 
         logout: () => {
+          if (PIN_UNIFICADO_ACTIVO) void cerrarSesionUnificada().catch(console.warn);
           void import("@/lib/turnosOperativos").then((m) => m.limpiarSesionTurnos()).catch(console.warn);
           // No dejar suscripciones del usuario anterior activas en el mismo equipo.
           void import("@/lib/notificaciones")
@@ -137,7 +155,7 @@ export const usePinStore = create<PinState>()(
       onRehydrateStorage: () => (state) => {
         if (state?.currentUserId) {
           const u = state.users.find((x) => x.id === state.currentUserId);
-          if (!sessionIsValid(state.sessionClock, u?.role)) state.logout();
+          if (!sessionIsValid(state.sessionClock, u?.role) || (PIN_UNIFICADO_ACTIVO && sesionUnificadaActual(u?.id)?.rol !== u?.role)) state.logout();
           else applyRole(u?.role ?? null);
         } else {
           applyRole(null);
