@@ -7,14 +7,15 @@ import { Coffee, Mail, Cloud, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 import { PinPad } from "@/components/PinPad";
 import { usePinStore } from "@/store/pinStore";
+import { useCuadreStore } from "@/store/cuadreStore";
 import { entrarConPinDeCaja } from "@/lib/cajaSobrantes";
 import { ensureCloudSession } from "@/lib/cloudBootstrap";
-import { pullPinUsers, syncPinUsers } from "@/lib/sync";
+import { pullPinUsers, pushPinUser } from "@/lib/sync";
 
 export default function Auth() {
   const nav = useNavigate();
   const { users, currentUserId, createUser, login } = usePinStore();
-  const hasAdmin = users.some((u) => u.role === "admin");
+  const [cloudChecked, setCloudChecked] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [checkingCloud, setCheckingCloud] = useState(true);
@@ -39,12 +40,13 @@ export default function Auth() {
         const ok = await ensureCloudSession();
         if (!ok) return;
         const remote = await pullPinUsers();
+        setCloudChecked(true);
         if (remote.length > 0) {
           usePinStore.setState({ users: remote });
           toast.success("Cuenta encontrada en la nube. Ingresa tu PIN.");
         }
       } catch {
-        // silencioso: sin red, seguirá el flujo local
+        // Sin confirmación remota, no se permite crear un administrador.
       } finally {
         setCheckingCloud(false);
       }
@@ -69,8 +71,17 @@ export default function Auth() {
     );
   }
 
-  // ---- Onboarding (no admin yet, local + cloud vacíos) ----
-  if (!hasAdmin) {
+  if (users.length === 0 && !cloudChecked) {
+    return (
+      <Wrapper subtitle="No se pudo verificar la cuenta">
+        <p className="text-sm text-muted-foreground">Conéctate a internet para verificar los usuarios existentes. No se creará una cuenta nueva sin comprobar la nube.</p>
+        <Button onClick={() => window.location.reload()} className="mt-4 w-full">Reintentar</Button>
+      </Wrapper>
+    );
+  }
+
+  // ---- Onboarding: solo con directorio remoto y local confirmados vacíos ----
+  if (users.length === 0) {
     if (step === "form") {
       return (
         <Wrapper subtitle="Crea tu cuenta de administrador">
@@ -101,7 +112,7 @@ export default function Auth() {
                 required
               />
               <p className="text-[11px] text-muted-foreground">
-                Solo se usa si olvidas tu PIN. Funciona offline.
+                Correo de contacto para recuperación segura cuando esté habilitada.
               </p>
             </div>
             <Button type="submit" className="h-11 w-full rounded-xl gradient-primary">
@@ -138,15 +149,22 @@ export default function Auth() {
             }
             setBusy(true);
             try {
+              if (!await ensureCloudSession() || (await pullPinUsers()).length !== 0) {
+                throw new Error("Ya existe una cuenta o no se pudo verificar la nube. Recarga la aplicación.");
+              }
               const u = await createUser({
                 nombre: nombre.trim(),
                 role: "admin",
                 pin: p,
                 recoveryEmail: recoveryEmail.trim(),
               });
+              try {
+                await pushPinUser(u);
+              } catch (err) {
+                usePinStore.getState().removeUser(u.id);
+                throw err;
+              }
               await login(p);
-              // Sube el nuevo usuario a la nube para que otros dispositivos lo vean
-              syncPinUsers(true).catch(console.warn);
               toast.success(`Bienvenido, ${u.nombre}`);
             } catch (err: any) {
               setError(err.message || "Error");
@@ -177,7 +195,17 @@ export default function Auth() {
           setBusy(true);
           setError(null);
           try {
-                        const u = await login(p);
+            // En línea, no aceptar credenciales antiguas si la nube confirma
+            // un cambio. Sin red se conserva el acceso local previamente configurado.
+            if (navigator.onLine) {
+              try {
+                const remote = await pullPinUsers();
+                usePinStore.setState({ users: remote });
+              } catch {
+                // El modo offline existente se conserva; no autoriza RPC protegidas.
+              }
+            }
+            const u = await login(p);
             if (u) {
               // Si es dependiente, verificar si está inactiva en los ajustes
               if (u.role === "dependiente") {
@@ -254,98 +282,14 @@ function Wrapper({
 }
 
 function Recovery({ onClose }: { onClose: () => void }) {
-  const { users, updatePin } = usePinStore();
-  const admin = users.find((u) => u.role === "admin");
-  const [email, setEmail] = useState("");
-  const [stage, setStage] = useState<"verify" | "newpin" | "confirmpin">("verify");
-  const [busy, setBusy] = useState(false);
-  const [pin1, setPin1] = useState("");
-  const [error, setError] = useState<string | null>(null);
-
-  const verifyEmail = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!admin) return;
-    setBusy(true);
-    setError(null);
-    try {
-      const localOk =
-        admin.recoveryEmail &&
-        admin.recoveryEmail.trim().toLowerCase() === email.trim().toLowerCase();
-      if (!localOk) {
-        setError("Email no coincide con el registrado");
-        return;
-      }
-      setStage("newpin");
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  if (stage === "verify") {
-    return (
-      <Wrapper subtitle="Recuperar PIN">
-        <form onSubmit={verifyEmail} className="space-y-3">
-          <div className="space-y-1">
-            <Label>Email de recuperación</Label>
-            <Input
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              required
-            />
-            {error && <p className="text-xs text-destructive">{error}</p>}
-          </div>
-          <Button
-            type="submit"
-            disabled={busy}
-            className="h-11 w-full rounded-xl gradient-primary"
-          >
-            Verificar
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            onClick={onClose}
-            className="h-10 w-full rounded-xl"
-          >
-            Cancelar
-          </Button>
-        </form>
-      </Wrapper>
-    );
-  }
-  if (stage === "newpin") {
-    return (
-      <Wrapper subtitle="Nuevo PIN de 6 dígitos">
-        <PinPad
-          onComplete={(p) => {
-            setPin1(p);
-            setStage("confirmpin");
-          }}
-        />
-      </Wrapper>
-    );
-  }
   return (
-    <Wrapper subtitle="Confirma el nuevo PIN">
-      <PinPad
-        busy={busy}
-        error={error}
-        onComplete={async (p) => {
-          if (!admin) return;
-          if (p !== pin1) {
-            setError("No coincide");
-            setPin1("");
-            setStage("newpin");
-            return;
-          }
-          setBusy(true);
-          await updatePin(admin.id, p);
-          setBusy(false);
-          toast.success("PIN actualizado. Ingresa con tu nuevo PIN.");
-          onClose();
-        }}
-      />
+    <Wrapper subtitle="Recuperar PIN">
+      <p className="text-sm text-muted-foreground">
+        La recuperación mediante correo está temporalmente deshabilitada hasta
+        disponer de verificación segura. Contacta con la administración para
+        recuperar el acceso.
+      </p>
+      <Button onClick={onClose} className="mt-4 w-full">Volver al acceso</Button>
     </Wrapper>
   );
 }

@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import InstallPrompt from "@/components/InstallPrompt";
 import PWAUpdateManager from "@/components/PWAUpdateManager";
@@ -25,12 +26,44 @@ import Buscar from "./pages/Buscar";
 import Auth from "./pages/Auth";
 import NotFound from "./pages/NotFound";
 import { usePinStore } from "@/store/pinStore";
+import { sessionIsValid } from "@/lib/sessionClock";
 
 const queryClient = new QueryClient();
+usePinStore.subscribe((next, previous) => {
+  if (next.currentUserId !== previous.currentUserId ||
+      next.users.find(u => u.id === next.currentUserId)?.role !== previous.users.find(u => u.id === previous.currentUserId)?.role) {
+    void queryClient.cancelQueries();
+    queryClient.clear();
+  }
+});
 
 function RequireAuth({ children }: { children: JSX.Element }) {
   const currentUserId = usePinStore((s) => s.currentUserId);
+  const role = usePinStore((s) => s.users.find(u => u.id === s.currentUserId)?.role);
+  const valid = usePinStore((s) => sessionIsValid(s.sessionClock, role));
+  useEffect(() => {
+    if (!currentUserId) return;
+    const check = () => {
+      const s = usePinStore.getState();
+      const currentRole = s.users.find(u => u.id === s.currentUserId)?.role;
+      if (s.currentUserId && !sessionIsValid(s.sessionClock, currentRole)) s.logout();
+    };
+    const activity = () => usePinStore.getState().recordActivity();
+    const events = ["pointerdown", "keydown", "touchstart"];
+    events.forEach(event => window.addEventListener(event, activity, { passive: true }));
+    document.addEventListener("visibilitychange", check);
+    window.addEventListener("focus", check);
+    const timer = window.setInterval(check, 1000);
+    check();
+    return () => {
+      window.clearInterval(timer);
+      events.forEach(event => window.removeEventListener(event, activity));
+      document.removeEventListener("visibilitychange", check);
+      window.removeEventListener("focus", check);
+    };
+  }, [currentUserId, role]);
   if (!currentUserId) return <Navigate to="/auth" replace />;
+  if (!valid) return null;
   return children;
 }
 

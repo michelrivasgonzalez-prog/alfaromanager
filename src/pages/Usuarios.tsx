@@ -321,6 +321,8 @@ export default function Usuarios() {
             <ChangePinForm
               user={pinUser}
               onDone={async (pin) => {
+                const pinHash = await hashPin(pin, pinUser.id);
+                await pushPinUser({ ...pinUser, pinHash });
                 await updatePin(pinUser.id, pin);
                 toast.success("PIN actualizado");
                 setPinUser(null);
@@ -740,10 +742,11 @@ function NewUserForm({ onDone }: { onDone: () => void }) {
   );
 }
 
-function ChangePinForm({ user, onDone }: { user: PinUser; onDone: (pin: string) => void }) {
+function ChangePinForm({ onDone }: { user: PinUser; onDone: (pin: string) => Promise<void> }) {
   const [first, setFirst] = useState("");
   const [stage, setStage] = useState<"new" | "confirm">("new");
   const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
   if (stage === "new") {
     return (
       <PinPad
@@ -758,20 +761,22 @@ function ChangePinForm({ user, onDone }: { user: PinUser; onDone: (pin: string) 
   return (
     <PinPad
       error={error}
-      onComplete={(p) => {
+      busy={busy}
+      onComplete={async (p) => {
         if (p !== first) {
           setError("No coincide");
           setFirst("");
           setStage("new");
           return;
         }
-        onDone(p);
-        const nextHash = crypto.subtle
-          ? import("@/store/pinStore").then((m) => m.hashPin(p, user.id))
-          : Promise.resolve(user.pinHash);
-        nextHash
-          .then((pinHash) => pushPinUser({ ...user, pinHash }))
-          .catch((e) => toast.error(e.message));
+        setBusy(true);
+        try {
+          await onDone(p);
+        } catch (e) {
+          setError(e instanceof Error ? e.message : "No se pudo guardar el PIN en la nube.");
+        } finally {
+          setBusy(false);
+        }
       }}
     />
   );

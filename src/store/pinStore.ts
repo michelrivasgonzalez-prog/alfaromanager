@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { useCuadreStore } from "./cuadreStore";
+import { sessionIsValid, type SessionClock } from "@/lib/sessionClock";
 
 export type PinRole = "admin" | "duena" | "dependiente";
 
@@ -27,6 +28,8 @@ export async function hashPin(pin: string, salt: string) {
 interface PinState {
   users: PinUser[];
   currentUserId: string | null;
+  sessionClock: SessionClock | null;
+  recordActivity: () => void;
   createUser: (data: { nombre: string; role: PinRole; pin: string; recoveryEmail?: string }) => Promise<PinUser>;
   updatePin: (id: string, newPin: string) => Promise<boolean>;
   updateUser: (id: string, patch: Partial<Omit<PinUser, "id" | "pinHash">>) => void;
@@ -47,7 +50,8 @@ export const usePinStore = create<PinState>()(
   persist(
     (set, get) => {
       const activar = (u: PinUser) => {
-        set({ currentUserId: u.id });
+        const now = Date.now();
+        set({ currentUserId: u.id, sessionClock: { start: now, last: now } });
         applyRole(u.role);
         import("@/lib/sync").then((m) => m.fullSync(u.role)).catch(console.warn);
         return u;
@@ -56,6 +60,19 @@ export const usePinStore = create<PinState>()(
       return {
         users: [],
         currentUserId: null,
+        sessionClock: null,
+        recordActivity: () => {
+          const { currentUserId, sessionClock, users } = get();
+          const now = Date.now();
+          const role = users.find(u => u.id === currentUserId)?.role;
+          if (!currentUserId || !sessionIsValid(sessionClock, role, now)) {
+            get().logout();
+            return;
+          }
+          if (sessionClock && now - sessionClock.last >= 1000) {
+            set({ sessionClock: { ...sessionClock, last: now } });
+          }
+        },
 
         createUser: async ({ nombre, role, pin, recoveryEmail }) => {
           const id = crypto.randomUUID();
@@ -76,11 +93,10 @@ export const usePinStore = create<PinState>()(
         updateUser: (id, patch) =>
           set((s) => ({ users: s.users.map((u) => (u.id === id ? { ...u, ...patch } : u)) })),
 
-        removeUser: (id) =>
-          set((s) => ({
-            users: s.users.filter((u) => u.id !== id),
-            currentUserId: s.currentUserId === id ? null : s.currentUserId,
-          })),
+        removeUser: (id) => {
+          if (get().currentUserId === id) get().logout();
+          set((s) => ({ users: s.users.filter((u) => u.id !== id) }));
+        },
 
         login: async (pin) => {
           for (const u of get().users) {
@@ -111,7 +127,8 @@ export const usePinStore = create<PinState>()(
           void import("@/lib/notificaciones")
             .then((m) => m.cerrarSesionNotificaciones())
             .catch(console.warn);
-          set({ currentUserId: null });
+          set({ currentUserId: null, sessionClock: null });
+          applyRole(null);
         },
       };
     },
@@ -120,7 +137,10 @@ export const usePinStore = create<PinState>()(
       onRehydrateStorage: () => (state) => {
         if (state?.currentUserId) {
           const u = state.users.find((x) => x.id === state.currentUserId);
-          applyRole(u?.role ?? null);
+          if (!sessionIsValid(state.sessionClock, u?.role)) state.logout();
+          else applyRole(u?.role ?? null);
+        } else {
+          applyRole(null);
         }
       },
     }
