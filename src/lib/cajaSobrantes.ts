@@ -48,7 +48,8 @@ export type AuditoriaFondo = {
 };
 
 type SesionPin = { usuario_id: string; rol: "admin" | "duena"; token: string; vence: string };
-export const PIN_UNIFICADO_ACTIVO = false; // Enable only with the RLS and credential cutover.
+import { PIN_UNIFICADO_ACTIVO, sesionUnificadaActual } from "@/lib/sesionUnificada";
+export { PIN_UNIFICADO_ACTIVO } from "@/lib/sesionUnificada";
 
 type RespuestaPin = SesionPin | { limitado: true } | null;
 
@@ -60,6 +61,7 @@ const cliente = supabase as unknown as {
 const CAJA_STORAGE_KEY = "alfarocafe-caja-session";
 
 function cargarSesionGuardada(): SesionPin | null {
+  if (PIN_UNIFICADO_ACTIVO) return null;
   try {
     const raw = localStorage.getItem(CAJA_STORAGE_KEY);
     if (!raw) return null;
@@ -80,10 +82,18 @@ function cargarSesionGuardada(): SesionPin | null {
   }
 }
 
+function cajaUnificada(): SesionPin | null {
+  const s = sesionUnificadaActual();
+  return s && (s.rol === "admin" || s.rol === "duena") ? { ...s, rol: s.rol } : null;
+}
 let sesion: SesionPin | null = cargarSesionGuardada();
 export const useSesionCaja = create<{ cuenta: string | null }>(() => ({
-  cuenta: sesion?.usuario_id ?? null,
+  cuenta: (PIN_UNIFICADO_ACTIVO ? cajaUnificada() : sesion)?.usuario_id ?? null,
 }));
+
+window.addEventListener("alfaro:sesion-unificada", () => {
+  if (PIN_UNIFICADO_ACTIVO) useSesionCaja.setState({ cuenta: cajaUnificada()?.usuario_id ?? null });
+});
 
 function guardarSesion(s: SesionPin | null) {
   sesion = s;
@@ -100,6 +110,7 @@ function guardarSesion(s: SesionPin | null) {
 }
 
 export async function salirCaja() {
+  if (PIN_UNIFICADO_ACTIVO) return;
   const anterior = sesion;
   guardarSesion(null);
   if (anterior) await cliente.rpc(PIN_UNIFICADO_ACTIVO ? "alfaro_cerrar_sesion" : "cerrar_caja_con_pin", { token: anterior.token });
@@ -121,6 +132,7 @@ usePinStore.subscribe((actual, anterior) => {
 });
 
 export async function entrarConPinDeCaja(pin: string) {
+  if (PIN_UNIFICADO_ACTIVO) throw new Error("Utiliza el inicio de sesión general.");
   const initial = usePinStore.getState();
   const initialId = initial.currentUserId;
   const initialStart = initial.sessionClock?.start;
@@ -152,7 +164,7 @@ export async function entrarConPinDeCaja(pin: string) {
 }
 
 async function rpcCaja<T>(nombre: string, args: Record<string, unknown>): Promise<T> {
-  const actual = sesion;
+  const actual = PIN_UNIFICADO_ACTIVO ? cajaUnificada() : sesion;
   const state = usePinStore.getState();
   const user = state.users.find(u => u.id === state.currentUserId);
   if (!actual || Date.parse(actual.vence) <= Date.now() || user?.id !== actual.usuario_id ||
@@ -161,7 +173,8 @@ async function rpcCaja<T>(nombre: string, args: Record<string, unknown>): Promis
     throw new Error("Vuelve a iniciar sesión desde el acceso general.");
   }
   const { data, error } = await cliente.rpc(nombre, { ...args, token: actual.token });
-  if (error?.code === "42501" && sesion === actual) void salirCaja().catch(console.warn);
+  if (error?.code === "42501" && PIN_UNIFICADO_ACTIVO && sesionUnificadaActual()?.token === actual.token) state.logout();
+  else if (error?.code === "42501" && sesion === actual) void salirCaja().catch(console.warn);
   if (error) throw new Error(error.message);
   return data as T;
 }
