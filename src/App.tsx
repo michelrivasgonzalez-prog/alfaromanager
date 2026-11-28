@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import InstallPrompt from "@/components/InstallPrompt";
 import PWAUpdateManager from "@/components/PWAUpdateManager";
@@ -27,6 +27,7 @@ import Auth from "./pages/Auth";
 import NotFound from "./pages/NotFound";
 import { usePinStore } from "@/store/pinStore";
 import { sessionIsValid } from "@/lib/sessionClock";
+import { PIN_UNIFICADO_ACTIVO, comprobarSesionUnificada, sesionUnificadaActual } from "@/lib/sesionUnificada";
 
 const queryClient = new QueryClient();
 usePinStore.subscribe((next, previous) => {
@@ -41,29 +42,67 @@ function RequireAuth({ children }: { children: JSX.Element }) {
   const currentUserId = usePinStore((s) => s.currentUserId);
   const role = usePinStore((s) => s.users.find(u => u.id === s.currentUserId)?.role);
   const valid = usePinStore((s) => sessionIsValid(s.sessionClock, role));
+  const sessionToken = PIN_UNIFICADO_ACTIVO ? sesionUnificadaActual(currentUserId)?.token : undefined;
+  const [verifiedToken, setVerifiedToken] = useState<string | null>(null);
   useEffect(() => {
     if (!currentUserId) return;
+    let active = true;
+    let checking = false;
+    let lastActivityRpc = 0;
+    const checkServer = async (renew = false) => {
+      if (!PIN_UNIFICADO_ACTIVO || checking || !active) return;
+      const token = sesionUnificadaActual(currentUserId)?.token;
+      if (!token || token !== sessionToken) {
+        usePinStore.getState().logout();
+        return;
+      }
+      checking = true;
+      try {
+        const ok = await comprobarSesionUnificada(renew);
+        if (!active || sesionUnificadaActual(currentUserId)?.token !== token) return;
+        if (!ok) usePinStore.getState().logout();
+        else setVerifiedToken(token);
+      } catch {
+        // No offline authorization in unified mode until an explicit safe
+        // offline policy has been designed and tested.
+        if (active && sesionUnificadaActual(currentUserId)?.token === token) setVerifiedToken(null);
+      } finally { checking = false; }
+    };
+    void checkServer();
     const check = () => {
       const s = usePinStore.getState();
       const currentRole = s.users.find(u => u.id === s.currentUserId)?.role;
       if (s.currentUserId && !sessionIsValid(s.sessionClock, currentRole)) s.logout();
     };
-    const activity = () => usePinStore.getState().recordActivity();
+    const activity = () => {
+      usePinStore.getState().recordActivity();
+      if (PIN_UNIFICADO_ACTIVO && Date.now() - lastActivityRpc >= 30_000) {
+        lastActivityRpc = Date.now();
+        void checkServer(true);
+      }
+    };
+    const onFocus = () => { check(); void checkServer(); };
     const events = ["pointerdown", "keydown", "touchstart"];
     events.forEach(event => window.addEventListener(event, activity, { passive: true }));
-    document.addEventListener("visibilitychange", check);
-    window.addEventListener("focus", check);
+    document.addEventListener("visibilitychange", onFocus);
+    window.addEventListener("focus", onFocus);
     const timer = window.setInterval(check, 1000);
+    const serverTimer = window.setInterval(() => void checkServer(), 30_000);
     check();
     return () => {
+      active = false;
       window.clearInterval(timer);
+      window.clearInterval(serverTimer);
       events.forEach(event => window.removeEventListener(event, activity));
-      document.removeEventListener("visibilitychange", check);
-      window.removeEventListener("focus", check);
+      document.removeEventListener("visibilitychange", onFocus);
+      window.removeEventListener("focus", onFocus);
     };
-  }, [currentUserId, role]);
+  }, [currentUserId, role, sessionToken]);
   if (!currentUserId) return <Navigate to="/auth" replace />;
   if (!valid) return null;
+  if (PIN_UNIFICADO_ACTIVO && (!sessionToken || verifiedToken !== sessionToken)) {
+    return <div className="mx-auto max-w-sm p-6 text-center text-sm text-muted-foreground">Verificando sesión con el servidor. Comprueba la conexión.<button className="mt-4 block w-full underline" onClick={() => usePinStore.getState().logout()}>Volver al acceso general</button></div>;
+  }
   return children;
 }
 
