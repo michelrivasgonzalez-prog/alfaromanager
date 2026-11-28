@@ -1,7 +1,7 @@
 name: Verificar compilacion y pruebas
 on:
   push:
-    branches: [main, seguridad-autenticacion]
+    branches: [main, seguridad-autenticacion, seguridad-pin-final]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -23,6 +23,10 @@ jobs:
           test -s dist/sw.js
           node -e "const f = require('fs'); const v=JSON.parse(f.readFileSync('dist/version.json','utf8')); if(!v.buildId || !/^\d{4}-\d{2}-\d{2}T/.test(v.buildId)) process.exit(1); console.log('Build PWA:',v.buildId)"
       - run: npm test
+      - name: Compilar modo PIN unificado sin publicar
+        run: npm run build
+        env:
+          VITE_ALFARO_PIN_UNIFICADO: 'true'
       - uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x
