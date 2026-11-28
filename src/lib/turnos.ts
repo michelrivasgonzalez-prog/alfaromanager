@@ -1,4 +1,6 @@
 import { supabase } from "@/integrations/supabase/client";
+import { PIN_UNIFICADO_ACTIVO, sesionUnificadaActual } from "@/lib/sesionUnificada";
+import { ensureCloudSession } from "@/lib/cloudBootstrap";
 import { PuntoVenta, Denominaciones, PrecioTramo, type GastoCategoria, type GastoItem } from "@/store/cuadreStore";
 
 export type GastoPrecuadre = {
@@ -105,7 +107,7 @@ function saveOfflineQueue(queue: TurnoDependiente[]) {
 
 // Sincroniza la cola local con la nube cuando regresa la red
 export async function syncOfflineTurnos(): Promise<void> {
-  if (!navigator.onLine) return;
+  if (PIN_UNIFICADO_ACTIVO || !navigator.onLine) return;
   const queue = getOfflineQueue();
   if (queue.length === 0) return;
 
@@ -147,6 +149,14 @@ export async function enviarPrecuadre(
     updated_at: new Date().toISOString(),
   };
 
+  if (PIN_UNIFICADO_ACTIVO) {
+    const s = sesionUnificadaActual();
+    if (!s || !await ensureCloudSession()) throw new Error("Conéctate para enviar el precuadre. No se ha enviado todavía.");
+    const { data, error } = await (supabase as any).rpc("alfaro_enviar_precuadre", { p_token: s.token, p_payload: payload });
+    if (error) throw error;
+    if (data !== true) throw new Error("El servidor no confirmó el precuadre.");
+    return true;
+  }
   if (!navigator.onLine) {
     const queue = getOfflineQueue().filter((q) => q.id !== turnoId);
     queue.push(payload);
