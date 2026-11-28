@@ -77,3 +77,14 @@ export async function cerrarSesionUnificada(): Promise<void> {
   publicar(null);
   if (s) await rpc("alfaro_cerrar_sesion", { token: s.token }).catch(console.warn);
 }
+
+export async function gestionarUsuarioUnificado(accion: "crear" | "editar" | "pin" | "eliminar", perfil: string, datos: { nombre?: string; role?: RolSesion; pin?: string } = {}): Promise<PerfilDirectorio> {
+  const s = sesionUnificadaActual();
+  if (!s || (s.rol !== "admin" && s.rol !== "duena")) throw new Error("Requiere una sesión administrativa.");
+  const result = await rpc<PerfilDirectorio>("alfaro_gestionar_usuario", {
+    p_token: s.token, p_accion: accion, p_perfil: perfil,
+    p_nombre: datos.nombre ?? null, p_rol: datos.role ?? null, p_pin: datos.pin ?? null,
+  });
+  if (sesionUnificadaActual()?.token !== s.token) throw new Error("La sesión cambió.");
+  return result;
+}
