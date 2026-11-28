@@ -172,3 +172,11 @@ export async function asignarDesdeCuadre(usuarioId: string, cuadreId: string, de
   const data = await rpcTurnoProtegido(usuarioId,"alfaro_turnos_asignar_desde_cuadre",{p_cuadre_id:cuadreId,p_dependiente_id:dependienteId});
   return data.turno as TurnoOperativo;
 }
+
+export async function validarReceptorUnificado(usuarioId: string, turnoId: string, modo: "admin" | "dependiente", nombre: string, pin: string): Promise<string> {
+  const result = await rpcTurnoProtegido(usuarioId, "alfaro_validar_receptor", {
+    p_turno_id: turnoId, p_modo: modo, p_nombre: nombre, p_pin: pin,
+  });
+  if (!result?.receptor_id) throw new Error("No se pudo validar el receptor.");
+  return String(result.receptor_id);
+}
