@@ -12,9 +12,11 @@ export function useControlTurnos(usuarioId: string | null | undefined) {
     const actualizar = () => setVerificado(!!usuarioId && tieneSesionTurnos(usuarioId));
     actualizar();
     window.addEventListener("alfaro-turnos-sesion", actualizar);
+    window.addEventListener("alfaro:sesion-unificada", actualizar);
     window.addEventListener("focus", actualizar);
     return () => {
       window.removeEventListener("alfaro-turnos-sesion", actualizar);
+      window.removeEventListener("alfaro:sesion-unificada", actualizar);
       window.removeEventListener("focus", actualizar);
     };
   }, [usuarioId]);
