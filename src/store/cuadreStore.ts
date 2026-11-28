@@ -1,5 +1,15 @@
 import { create } from "zustand";
-import { persist } from "zustand/middleware";
+import { persist, createJSONStorage } from "zustand/middleware";
+
+const cacheUnificada = import.meta.env.VITE_ALFARO_PIN_UNIFICADO === "true";
+let cacheOwner: string | null = null;
+let cacheSwitching = false;
+const cacheKey = (name: string) => cacheOwner ? `${name}:perfil:${cacheOwner}` : null;
+const scopedStorage = () => ({
+  getItem(name: string) { const key = cacheKey(name); return key ? localStorage.getItem(key) : null; },
+  setItem(name: string, value: string) { const key = cacheKey(name); if (key) localStorage.setItem(key, value); },
+  removeItem(name: string) { const key = cacheKey(name); if (key) localStorage.removeItem(key); },
+});
 
 export type CodigoBarraAdicional = { codigo: string; etiqueta?: string };
 
@@ -966,7 +976,7 @@ export const useCuadreStore = create<State>()(
           history: [...cuadres.map((c) => ({ ...c, finalizado: true })), ...s.history],
         })),
     }),
-    { name: "alfarocafe-store" }
+    { name: "alfarocafe-store", ...(cacheUnificada ? { storage: createJSONStorage(scopedStorage), skipHydration: true } : {}) }
   )
 );
 
@@ -1168,3 +1178,17 @@ export const sugerirPagoSalario = (
   }
   return result;
 };
+
+/** Never hydrate one operator's business data into another operator's UI.
+ * Legacy storage is retained untouched for a verified migration/rollback. */
+export function cacheCuadreEnTransicion() { return cacheSwitching; }
+export async function seleccionarCacheCuadre(usuarioId: string | null) {
+  if (!cacheUnificada || cacheOwner === usuarioId) return;
+  cacheSwitching = true;
+  try {
+    cacheOwner = null;
+    useCuadreStore.setState(useCuadreStore.getInitialState(), true);
+    cacheOwner = usuarioId;
+    if (usuarioId) await useCuadreStore.persist.rehydrate();
+  } finally { cacheSwitching = false; }
+}
