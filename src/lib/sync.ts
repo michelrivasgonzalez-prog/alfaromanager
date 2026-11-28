@@ -2,7 +2,7 @@ import { marcarPrecuadreConciliado } from "@/lib/turnos";
 import { supabase } from "@/integrations/supabase/client";
 import { CatalogoItem, Cuadre, Settings, normalizeCatalogoOrden, useCuadreStore } from "@/store/cuadreStore";
 import { ensureCloudSession } from "@/lib/cloudBootstrap";
-import { PIN_UNIFICADO_ACTIVO, directorioUnificado } from "@/lib/sesionUnificada";
+import { PIN_UNIFICADO_ACTIVO, directorioUnificado, gestionarUsuarioUnificado } from "@/lib/sesionUnificada";
 import type { PinUser } from "@/store/pinStore";
 import { unificarCatalogo, unificarCuadre } from "@/lib/unificar";
 import { pullBorradores } from "@/lib/borradores";
@@ -109,7 +109,10 @@ export async function pullPinUsers(): Promise<PinUser[]> {
 }
 
 export async function pushPinUser(u: PinUser) {
-  if (PIN_UNIFICADO_ACTIVO) throw new Error("Usa el aprovisionamiento seguro de usuarios.");
+  if (PIN_UNIFICADO_ACTIVO) {
+    await gestionarUsuarioUnificado("editar", u.id, { nombre: u.nombre, role: u.role });
+    return;
+  }
   if (!await ensureCloudSession()) throw new Error("Conéctate a internet para guardar el usuario.");
   const table = () => (supabase as any).from("pin_users");
   const { data: previous, error: readError } = await table().select("id, deleted_at").eq("id", u.id).maybeSingle();
@@ -127,7 +130,10 @@ export async function pushPinUser(u: PinUser) {
 }
 
 export async function deletePinUserRemote(id: string) {
-  if (PIN_UNIFICADO_ACTIVO) throw new Error("Usa la administración segura de usuarios.");
+  if (PIN_UNIFICADO_ACTIVO) {
+    await gestionarUsuarioUnificado("eliminar", id);
+    return;
+  }
   if (!await ensureCloudSession()) throw new Error("Conéctate a internet para eliminar el usuario.");
   const { error } = await (supabase as any).from("pin_users")
     .update({ deleted_at: new Date().toISOString() }).eq("id", id).is("deleted_at", null);
