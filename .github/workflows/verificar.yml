@@ -1,7 +1,7 @@
 name: Verificar compilacion y pruebas
 on:
   push:
-    branches: [main]
+    branches: [main, seguridad-autenticacion]
   workflow_dispatch:
 
 jobs:
