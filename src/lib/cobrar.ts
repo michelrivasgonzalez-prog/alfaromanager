@@ -1,3 +1,4 @@
+import { PIN_UNIFICADO_ACTIVO, sesionUnificadaActual } from "@/lib/sesionUnificada";
 import { supabase } from "@/integrations/supabase/client";
 
 export type Cliente = {
@@ -218,6 +219,12 @@ export async function listAbonosPorDeuda(clienteId: string): Promise<Record<stri
   }, {});
 }
 
+function tokenCxC(): string {
+  const token = sesionUnificadaActual()?.token;
+  if (!token) throw new Error("Vuelve a iniciar sesión desde el acceso general.");
+  return token;
+}
+
 export async function registrarAbono(input: {
   cliente_id: string;
   monto: number;
@@ -226,6 +233,14 @@ export async function registrarAbono(input: {
   usuario_nombre?: string | null;
   nota?: string | null;
 }) {
+  if (PIN_UNIFICADO_ACTIVO) {
+    const { data, error } = await (supabase as any).rpc("alfaro_registrar_abono", {
+      p_token: tokenCxC(), _cliente_id: input.cliente_id, _monto: input.monto,
+      _aplicaciones: input.aplicaciones, _nota: input.nota ?? null,
+    });
+    if (error) throw error;
+    return data as string;
+  }
   const { data, error } = await supabase.rpc("registrar_abono" as any, {
     _cliente_id: input.cliente_id,
     _monto: input.monto,
@@ -245,6 +260,13 @@ export async function revertirAbono(input: {
   usuario_nombre?: string | null;
   nota?: string | null;
 }) {
+  if (PIN_UNIFICADO_ACTIVO) {
+    const { data, error } = await (supabase as any).rpc("alfaro_revertir_abono", {
+      p_token: tokenCxC(), _abono_id: input.abono_id, _nota: input.nota ?? null,
+    });
+    if (error) throw error;
+    return data as string;
+  }
   const { data, error } = await supabase.rpc("revertir_abono" as any, {
     _abono_id: input.abono_id,
     _usuario_id: input.usuario_id ?? null,
@@ -282,6 +304,14 @@ export async function crearSolicitudAbono(input: {
   dependiente_nombre: string;
   nota?: string | null;
 }) {
+  if (PIN_UNIFICADO_ACTIVO) {
+    const { data, error } = await (supabase as any).rpc("alfaro_crear_solicitud_abono", {
+      p_token: tokenCxC(), p_cliente_id: input.cliente_id, p_monto: input.monto,
+      p_aplicaciones: input.aplicaciones, p_nota: input.nota ?? null,
+    });
+    if (error) throw error;
+    return data;
+  }
   const { data, error } = await supabase
     .from("abonos_pendientes" as any)
     .insert({
@@ -315,6 +345,11 @@ export async function aprobarAbonoPendiente(
   solicitud: AbonoPendiente,
   admin: { id?: string | null; nombre?: string | null }
 ) {
+  if (PIN_UNIFICADO_ACTIVO) {
+    const { error } = await (supabase as any).rpc("alfaro_aprobar_abono_pendiente", { p_token: tokenCxC(), _solicitud_id: solicitud.id });
+    if (error) throw error;
+    return;
+  }
   const { error } = await supabase.rpc("aprobar_abono_pendiente" as any, {
     _solicitud_id: solicitud.id,
     _admin_id: admin.id ?? null,
@@ -324,6 +359,11 @@ export async function aprobarAbonoPendiente(
 }
 
 export async function rechazarAbonoPendiente(id: string) {
+  if (PIN_UNIFICADO_ACTIVO) {
+    const { error } = await (supabase as any).rpc("alfaro_rechazar_abono_pendiente", { p_token: tokenCxC(), p_id: id });
+    if (error) throw error;
+    return;
+  }
   const { error } = await supabase
     .from("abonos_pendientes" as any)
     .update({ estado: "rechazado" } as any)
@@ -342,7 +382,8 @@ export function origenAbono(abono: Abono) {
 export async function cerrarCuadreConAbono(cuadre: import("@/store/cuadreStore").Cuadre, disponible: number) {
   const plan = cuadre.planAbonoSalario;
   if (!plan) throw new Error("Falta el plan de abono del cuadre.");
-  const { data, error } = await (supabase as any).rpc("cerrar_cuadre_con_abono", {
+  const { data, error } = await (supabase as any).rpc(PIN_UNIFICADO_ACTIVO ? "alfaro_cerrar_cuadre_con_abono" : "cerrar_cuadre_con_abono", {
+    ...(PIN_UNIFICADO_ACTIVO ? { p_token: tokenCxC() } : {}),
     datos: cuadre, cliente_id: plan.clienteId, aplicaciones: plan.aplicaciones, disponible,
   });
   if (error) throw error;
