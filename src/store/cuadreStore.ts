@@ -7,7 +7,21 @@ let cacheSwitching = false;
 const cacheKey = (name: string) => cacheOwner ? `${name}:perfil:${cacheOwner}` : null;
 const scopedStorage = () => ({
   getItem(name: string) { const key = cacheKey(name); return key ? localStorage.getItem(key) : null; },
-  setItem(name: string, value: string) { const key = cacheKey(name); if (key) localStorage.setItem(key, value); },
+  setItem(name: string, value: string) {
+    const key = cacheKey(name);
+    if (!key) return;
+    try {
+      localStorage.setItem(key, value);
+    } catch (err: any) {
+      if (err?.name === "QuotaExceededError" || String(err).toLowerCase().includes("quota")) {
+        // Libera los almacenes antiguos para no sobrepasar el límite de 5 MB del teléfono
+        try { localStorage.removeItem("alfarocafe-store"); } catch {}
+        try { localStorage.removeItem("alfarocafe-pin"); } catch {}
+        try { localStorage.setItem(key, value); return; } catch {}
+      }
+      console.warn("No se pudo persistir en almacenamiento local por límite de cuota:", err);
+    }
+  },
   removeItem(name: string) { const key = cacheKey(name); if (key) localStorage.removeItem(key); },
 });
 
