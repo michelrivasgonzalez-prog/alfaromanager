@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
 
-const cacheUnificada = import.meta.env.VITE_ALFARO_PIN_UNIFICADO === "true";
+const cacheUnificada = true;
 let cacheOwner: string | null = null;
 let cacheSwitching = false;
 const cacheKey = (name: string) => cacheOwner ? `${name}:perfil:${cacheOwner}` : null;
