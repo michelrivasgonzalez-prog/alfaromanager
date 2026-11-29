@@ -1,7 +1,7 @@
 import { supabase } from "@/integrations/supabase/client";
 import { ensureCloudSession } from "@/lib/cloudBootstrap";
 
-export const PIN_UNIFICADO_ACTIVO = import.meta.env.VITE_ALFARO_PIN_UNIFICADO === "true";
+export const PIN_UNIFICADO_ACTIVO = true;
 export type RolSesion = "admin" | "duena" | "dependiente";
 export type SesionUnificada = {
   token: string;
