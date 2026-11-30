@@ -16,7 +16,7 @@ let generation = 0;
 const roles = ["admin", "duena", "dependiente"];
 
 async function rpc<T>(nombre: string, args: Record<string, unknown>): Promise<T> {
-  if (!await ensureCloudSession()) throw new Error("Sin conexión para verificar la sesión.");
+  if (!await ensureCloudSession()) throw new Error("No se pudo verificar la sesión con el servidor. Revisa la conexión e inténtalo de nuevo en un minuto.");
   const { data, error } = await (supabase as any).rpc(nombre, args);
   if (error) throw new Error(error.message || "No se pudo verificar la sesión.");
   if (data && typeof data === "object" && "error" in data) throw new Error(String(data.error));

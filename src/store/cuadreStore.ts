@@ -12,13 +12,8 @@ const scopedStorage = () => ({
     if (!key) return;
     try {
       localStorage.setItem(key, value);
-    } catch (err: any) {
-      if (err?.name === "QuotaExceededError" || String(err).toLowerCase().includes("quota")) {
-        // Libera los almacenes antiguos para no sobrepasar el límite de 5 MB del teléfono
-        try { localStorage.removeItem("alfarocafe-store"); } catch {}
-        try { localStorage.removeItem("alfarocafe-pin"); } catch {}
-        try { localStorage.setItem(key, value); return; } catch {}
-      }
+    } catch (err) {
+      // Conserva las claves antiguas porque pueden contener datos sin sincronizar.
       console.warn("No se pudo persistir en almacenamiento local por límite de cuota:", err);
     }
   },

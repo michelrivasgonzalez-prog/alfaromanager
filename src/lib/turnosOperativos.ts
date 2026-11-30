@@ -60,7 +60,7 @@ function tokenActual(usuarioId: string): string {
 }
 
 async function llamadaTurnos(nombre: string, argumentos: Record<string, unknown>): Promise<any> {
-  if (!(await ensureCloudSession())) throw new Error("No hay conexión con la nube. No se modificó ningún turno.");
+  if (!(await ensureCloudSession())) throw new Error("No se pudo establecer la sesión con la nube. Revisa la conexión e inténtalo de nuevo en un minuto. No se modificó ningún turno.");
   const { data, error } = await (supabase as any).rpc(nombre, argumentos);
   if (error) throw new Error(error.message || "No fue posible consultar los turnos.");
   if (data?.error) throw new Error(String(data.error));
