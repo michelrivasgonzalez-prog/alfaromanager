@@ -154,3 +154,13 @@ export function cuadreQueUsoEntrega(e: EntregaEfectivo, historico: Array<Pick<Cu
   if (e.cuadre_contabilizado_id && e.cuadre_contabilizado_id !== actualId) return e.cuadre_contabilizado_id;
   return historico.find(c=>c.id!==actualId && (c.recogidas??[]).some(r=>r.entregaEfectivoId===e.id))?.id;
 }
+
+export async function registrarEntregaAdministrativa(
+  usuarioId: string, id: string, turnoId: string, denominaciones: Denominaciones, nota: string,
+): Promise<EntregaEfectivo> {
+  validarDenominaciones(denominaciones);
+  const r = await rpcTurnoProtegido(usuarioId, "alfaro_efectivo_registrar_admin", {
+    p_id: id, p_turno_id: turnoId, p_den: denominaciones, p_nota: nota.trim(),
+  });
+  return r.entrega as EntregaEfectivo;
+}

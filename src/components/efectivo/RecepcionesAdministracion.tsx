@@ -16,6 +16,7 @@ import {
   formatoDinero, formatoFechaEntrega, listarEntregasEfectivo, resolverDiferenciaEfectivo,
   totalDenominaciones, validarDenominaciones, type EntregaEfectivo,
 } from "@/lib/entregasEfectivo";
+import { RegistrarEntregaAdministrativa } from "./RegistrarEntregaAdministrativa";
 import { ConteoBilletes } from "./ConteoBilletes";
 
 export default function RecepcionesAdministracion({entregaAviso}:{entregaAviso?:string|null} = {}) {
@@ -154,6 +155,9 @@ export default function RecepcionesAdministracion({entregaAviso}:{entregaAviso?:
               }}>Validar</Button>
           </div>
         </div>
+      )}
+      {verificado && user?.id && (role === "admin" || role === "duena") && (
+        <RegistrarEntregaAdministrativa key={user.id} usuarioId={user.id} turnos={turnos} refrescar={refrescar} />
       )}
       {verificado && entregas.isLoading && (
         <p className="text-xs text-muted-foreground">Consultando los fajos enviados…</p>
