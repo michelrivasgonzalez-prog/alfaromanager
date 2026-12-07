@@ -36,7 +36,7 @@ export default defineConfig(({ mode }) => ({
       srcDir: "src",
       filename: "sw.ts",
       registerType: "prompt",
-      includeAssets: ["favicon.png", "icon-192.png", "icon-512.png", "icon-maskable-512.png"],
+      includeAssets: ["alfaro-logo-oficial.webp", "favicon.png", "icon-192.png", "icon-512.png", "icon-maskable-512.png"],
       manifest: {
         id: "/", // Identidad anterior del PWA: conservar instalación existente en iPhone
         name: "AlFaroCafé Manager",
@@ -47,8 +47,8 @@ export default defineConfig(({ mode }) => ({
         scope: "/",
         display: "standalone",
         orientation: "portrait",
-        background_color: "#FDF8F2",
-        theme_color: "#4B3621",
+        background_color: "#FAF7EF",
+        theme_color: "#0C294C",
         icons: [
           { src: "/icon-192.png", sizes: "192x192", type: "image/png" },
           { src: "/icon-512.png", sizes: "512x512", type: "image/png" },

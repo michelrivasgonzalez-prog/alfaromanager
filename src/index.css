@@ -4,80 +4,68 @@
 
 @layer base {
   :root {
-    /* AlFaroCafé Design System - Warm cream + café brown + emerald */
-    --background: 36 33% 97%;
-    --foreground: 25 35% 15%;
+    /* Paleta del faro oficial: azul marino, dorado y crema. */
+    --background: 44 52% 96%;
+    --foreground: 213 73% 17%;
+    --card: 43 56% 99%;
+    --card-foreground: 213 73% 17%;
+    --popover: 43 56% 99%;
+    --popover-foreground: 213 73% 17%;
 
-    --card: 0 0% 100%;
-    --card-foreground: 25 35% 15%;
-
-    --popover: 0 0% 100%;
-    --popover-foreground: 25 35% 15%;
-
-    /* Café brown #4B3621 */
-    --primary: 26 39% 21%;
-    --primary-foreground: 36 33% 97%;
-    --primary-glow: 26 35% 32%;
-
-    /* Emerald #065F46 */
-    --secondary: 160 87% 20%;
-    --secondary-foreground: 36 33% 97%;
-
-    --muted: 36 25% 92%;
-    --muted-foreground: 25 15% 40%;
-
-    --accent: 160 84% 39%;
-    --accent-foreground: 36 33% 97%;
+    --primary: 213 73% 17%;
+    --primary-foreground: 44 52% 96%;
+    --primary-glow: 213 60% 28%;
+    --secondary: 39 69% 29%;
+    --secondary-foreground: 43 56% 98%;
+    --muted: 42 43% 91%;
+    --muted-foreground: 215 22% 37%;
+    --accent: 42 65% 88%;
+    --accent-foreground: 213 73% 17%;
 
     --success: 160 87% 20%;
-    --success-foreground: 36 33% 97%;
-
+    --success-foreground: 44 52% 96%;
     --warning: 38 92% 50%;
-    --warning-foreground: 25 35% 15%;
-
-    --destructive: 0 75% 50%;
-    --destructive-foreground: 36 33% 97%;
-
-    --border: 30 20% 88%;
-    --input: 30 20% 88%;
-    --ring: 26 39% 21%;
-
+    --warning-foreground: 213 73% 17%;
+    --destructive: 0 75% 45%;
+    --destructive-foreground: 44 52% 96%;
+    --border: 40 34% 84%;
+    --input: 40 34% 84%;
+    --ring: 213 73% 17%;
     --radius: 1rem;
 
-    /* Gradients */
-    --gradient-primary: linear-gradient(135deg, hsl(26 39% 21%), hsl(26 35% 32%));
-    --gradient-emerald: linear-gradient(135deg, hsl(160 87% 20%), hsl(160 84% 30%));
-    --gradient-warm: linear-gradient(180deg, hsl(36 33% 97%), hsl(36 40% 94%));
-    --gradient-hero: linear-gradient(180deg, hsla(25, 35%, 15%, 0.1), hsla(25, 35%, 15%, 0.85));
-
-    /* Shadows */
-    --shadow-soft: 0 4px 20px -4px hsl(26 39% 21% / 0.12);
-    --shadow-elegant: 0 10px 40px -10px hsl(26 39% 21% / 0.25);
-    --shadow-emerald: 0 8px 30px -8px hsl(160 87% 20% / 0.4);
+    --gradient-primary: linear-gradient(135deg, hsl(var(--primary)), hsl(var(--primary-glow)));
+    --gradient-emerald: linear-gradient(135deg, hsl(var(--secondary)), hsl(37 76% 33%));
+    --gradient-warm: linear-gradient(180deg, hsl(var(--background)), hsl(var(--muted)));
+    --gradient-hero: linear-gradient(180deg, hsl(213 73% 17% / 0.1), hsl(213 73% 17% / 0.85));
+    --shadow-soft: 0 4px 20px -4px hsl(213 73% 17% / 0.12);
+    --shadow-elegant: 0 10px 40px -10px hsl(213 73% 17% / 0.25);
+    --shadow-emerald: 0 8px 30px -8px hsl(39 69% 29% / 0.35);
 
     --transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   }
 
   .dark {
-    --background: 25 30% 8%;
-    --foreground: 36 33% 95%;
-    --card: 25 28% 12%;
-    --card-foreground: 36 33% 95%;
-    --popover: 25 28% 12%;
-    --popover-foreground: 36 33% 95%;
-    --primary: 36 50% 75%;
-    --primary-foreground: 25 35% 15%;
-    --secondary: 160 60% 35%;
-    --secondary-foreground: 36 33% 95%;
-    --muted: 25 20% 18%;
-    --muted-foreground: 36 20% 70%;
-    --accent: 160 60% 40%;
-    --accent-foreground: 36 33% 95%;
-    --destructive: 0 70% 55%;
-    --destructive-foreground: 36 33% 95%;
-    --border: 25 20% 22%;
-    --input: 25 20% 22%;
-    --ring: 36 50% 75%;
+    --background: 215 52% 9%;
+    --foreground: 44 52% 94%;
+    --card: 215 44% 14%;
+    --card-foreground: 44 52% 94%;
+    --popover: 215 44% 14%;
+    --popover-foreground: 44 52% 94%;
+    --primary: 211 60% 76%;
+    --primary-foreground: 215 57% 12%;
+    --primary-glow: 210 64% 85%;
+    --secondary: 39 66% 68%;
+    --secondary-foreground: 215 57% 12%;
+    --muted: 215 34% 20%;
+    --muted-foreground: 43 25% 75%;
+    --accent: 39 43% 26%;
+    --accent-foreground: 44 62% 93%;
+    --destructive: 0 67% 47%;
+    --destructive-foreground: 43 56% 98%;
+    --border: 215 30% 29%;
+    --input: 215 30% 29%;
+    --ring: 39 66% 68%;
+    --gradient-emerald: linear-gradient(135deg, hsl(var(--secondary)), hsl(39 70% 76%));
   }
 }
 
@@ -106,11 +94,11 @@
 @layer components {
   .alfaro-page-header {
     @apply relative overflow-hidden rounded-3xl border border-border/60 bg-card/90 p-4 shadow-soft sm:p-5;
-    background-image: radial-gradient(ellipse at 100% 0%, hsl(160 35% 75% / 0.19), transparent 46%),
-      linear-gradient(125deg, hsl(35 58% 96%), hsl(var(--card)));
+    background-image: radial-gradient(ellipse at 100% 0%, hsl(39 70% 60% / 0.21), transparent 46%),
+      linear-gradient(125deg, hsl(var(--background)), hsl(var(--card)));
   }
   .dark .alfaro-page-header {
-    background-image: radial-gradient(ellipse at 100% 0%, hsl(160 35% 35% / 0.19), transparent 46%);
+    background-image: radial-gradient(ellipse at 100% 0%, hsl(39 60% 50% / 0.16), transparent 46%);
   }
   .alfaro-surface {
     @apply rounded-2xl border border-border/65 bg-card/95 shadow-soft;
@@ -126,6 +114,6 @@
     @apply flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-2xl px-1 py-1.5 text-[11px] font-medium text-muted-foreground transition-colors;
   }
   .alfaro-nav-active {
-    @apply bg-secondary/10 font-semibold text-secondary dark:text-emerald-300;
+    @apply bg-secondary/10 font-semibold text-secondary;
   }
 }
