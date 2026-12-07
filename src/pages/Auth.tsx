@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Navigate, useNavigate } from "react-router-dom";
+import { Navigate, useLocation } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -14,7 +14,7 @@ import { ensureCloudSession } from "@/lib/cloudBootstrap";
 import { pullPinUsers, pushPinUser } from "@/lib/sync";
 
 export default function Auth() {
-  const nav = useNavigate();
+  const { state } = useLocation();
   const { users, currentUserId, createUser, login } = usePinStore();
   const [cloudChecked, setCloudChecked] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -55,11 +55,18 @@ export default function Auth() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  useEffect(() => {
-    if (currentUserId) nav("/", { replace: true });
-  }, [currentUserId, nav]);
-
-  if (currentUserId) return <Navigate to="/" replace />;
+  if (currentUserId) {
+    const destino = state?.volverA;
+    const ruta = typeof destino === "string" && destino.startsWith("/") &&
+      !destino.startsWith("//") && !destino.includes("\\")
+      ? new URL(destino, window.location.origin)
+      : null;
+    const volverA = ruta?.origin === window.location.origin &&
+      ruta.pathname.replace(/\/+$/, "").toLowerCase() !== "/auth"
+      ? ruta.pathname + ruta.search + ruta.hash
+      : "/";
+    return <Navigate to={volverA} replace />;
+  }
 
   if (!PIN_UNIFICADO_ACTIVO && checkingCloud && users.length === 0) {
     return (
