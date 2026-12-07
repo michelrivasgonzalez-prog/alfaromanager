@@ -100,6 +100,7 @@ import { marcarPrecuadreConciliado } from "@/lib/turnos";
 import { useAuth } from "@/hooks/useAuth";
 import { useControlTurnos } from "@/hooks/useControlTurnos";
 import { listarEntregasEfectivo, recogidaDesdeEntrega, codigoEntrega, fajosDuplicadosEnCuadres, cuadreQueUsoEntrega, formatoFechaEntrega } from "@/lib/entregasEfectivo";
+import { PIN_UNIFICADO_ACTIVO } from "@/lib/sesionUnificada";
 import { ensureCloudSession } from "@/lib/cloudBootstrap";
 import { pushAllCatalogo, pushCuadre } from "@/lib/sync";
 import { fmtDinero, fmtCant } from "@/lib/format";
@@ -3003,8 +3004,12 @@ function Step10({ onClose }: { onClose: (cuadreId?: string) => void }) {
       toast.error("El faltante cambió. Revisa el importe del fondo en el paso Diferencia.");
       return;
     }
-    if (cobertura !== undefined && (c.salarioPagado ?? 0) > c.salarioReal) {
+    if ((cobertura !== undefined || current.planAbonoSalario?.nuevaDeuda) && (c.salarioPagado ?? 0) > c.salarioReal) {
       toast.error("El efectivo registrado supera el salario por entregar. Revisa el desglose.");
+      return;
+    }
+    if (plan?.nuevaDeuda && cobertura !== undefined) {
+      toast.error("Revisa el paso Salario: la cuenta del turno y el Fondo requieren cierres separados.");
       return;
     }
     if (plan) {
@@ -3368,6 +3373,7 @@ function PagarDeudasDependientePanel({ disponible }: { disponible: number }) {
   const current = currents[activePunto];
   const [abierto, setAbierto] = useState(false);
   const [sel, setSel] = useState<Record<string, number>>({});
+  const [cuentaTurno, setCuentaTurno] = useState({ concepto: "", total: 0, descuento: 0 });
 
   const nombre = current?.dependiente?.trim() ?? "";
   const { data: clientes = [] } = useQuery({ queryKey: ["clientes"], queryFn: listClientes });
@@ -3386,20 +3392,34 @@ function PagarDeudasDependientePanel({ disponible }: { disponible: number }) {
     d.saldo > 0.009 && d.id !== current.deudaDependienteId && d.cuadre_id !== current.id
   );
   const yaPagado = current.abonoDeudasId ? current.descuentoDeudas ?? 0 : 0;
-  const totalSel = Object.values(sel).reduce((s, n) => s + Math.round(n * 100), 0) / 100;
+  const importeTurno = Math.round(cuentaTurno.total * 100) / 100;
+  const descuentoTurno = Math.round(cuentaTurno.descuento * 100) / 100;
+  const totalSel = (Object.values(sel).reduce((s, n) => s + Math.round(n * 100), 0) +
+    Math.round(descuentoTurno * 100)) / 100;
+  const puedeAgregarCuenta = PIN_UNIFICADO_ACTIVO && !current.finalizado &&
+    !(current.fondoFaltantePropuesto ?? current.fondoFaltante?.monto) &&
+    !(deudas as Deuda[]).some((d) => d.cuadre_id === current.id);
+  const hayCuenta = importeTurno > 0 || descuentoTurno > 0 || !!cuentaTurno.concepto.trim();
+  const cuentaInvalida = hayCuenta && (!puedeAgregarCuenta || importeTurno <= 0 ||
+    descuentoTurno <= 0 || descuentoTurno > importeTurno || cuentaTurno.concepto.trim().length < 3);
   const restante = Math.max(0, disponible - yaPagado - totalSel);
   const excede = totalSel > Math.floor((disponible - yaPagado) * 100 + 1e-6) / 100;
 
   const registrar = () => {
-    if (!cliente || excede || current.abonoDeudasId) return;
+    if (!cliente || excede || cuentaInvalida || current.abonoDeudasId) return;
     const aplicaciones = pendientes.flatMap((deuda) => {
       const monto = Math.round((sel[deuda.id] ?? 0) * 100) / 100;
       return monto > 0 ? [{ deuda_id: deuda.id, monto }] : [];
     });
     if (aplicaciones.some((item) => item.monto > pendientes.find((d) => d.id === item.deuda_id)!.saldo)) return;
+    const nuevaDeuda = hayCuenta ? {
+      id: current.planAbonoSalario?.nuevaDeuda?.id ?? crypto.randomUUID(),
+      concepto: cuentaTurno.concepto.trim(), total: importeTurno,
+    } : undefined;
+    if (nuevaDeuda) aplicaciones.push({ deuda_id: nuevaDeuda.id, monto: descuentoTurno });
     const descuento = aplicaciones.reduce((s, item) => s + Math.round(item.monto * 100), 0) / 100;
     updateCurrent({
-      planAbonoSalario: descuento > 0 ? { clienteId: cliente.id, aplicaciones } : undefined,
+      planAbonoSalario: descuento > 0 ? { clienteId: cliente.id, aplicaciones, nuevaDeuda } : undefined,
       descuentoDeudas: descuento,
       ...((current.fondoFaltantePropuesto ?? current.fondoFaltante?.monto)
         ? {}
@@ -3419,7 +3439,7 @@ function PagarDeudasDependientePanel({ disponible }: { disponible: number }) {
               : !cliente
               ? `${nombre} no tiene ficha de cliente`
               : pendientes.length === 0
-              ? `${nombre} no tiene deudas pendientes`
+              ? `${nombre} no tiene deudas anteriores pendientes`
               : `${pendientes.length} deuda(s) pendiente(s)`}
           </div>
         </div>
@@ -3427,9 +3447,14 @@ function PagarDeudasDependientePanel({ disponible }: { disponible: number }) {
           size="sm"
           variant="outline"
           className="h-9 rounded-xl text-xs"
-          disabled={!cliente || !!current.abonoDeudasId || (pendientes.length === 0 && !current.planAbonoSalario) || (disponible <= 0 && !current.planAbonoSalario)}
+          disabled={!cliente || !!current.abonoDeudasId || (pendientes.length === 0 && !puedeAgregarCuenta && !current.planAbonoSalario) || (disponible <= 0 && !current.planAbonoSalario)}
           onClick={() => {
-            setSel(Object.fromEntries((current.planAbonoSalario?.aplicaciones ?? []).map((a) => [a.deuda_id, a.monto])));
+            const plan = current.planAbonoSalario;
+            const nueva = plan?.nuevaDeuda;
+            setSel(Object.fromEntries((plan?.aplicaciones ?? []).filter((a) => a.deuda_id !== nueva?.id)
+              .map((a) => [a.deuda_id, a.monto])));
+            setCuentaTurno({ concepto: nueva?.concepto ?? "", total: nueva?.total ?? 0,
+              descuento: plan?.aplicaciones.find((a) => a.deuda_id === nueva?.id)?.monto ?? 0 });
             setAbierto(true);
           }}
         >
@@ -3438,6 +3463,10 @@ function PagarDeudasDependientePanel({ disponible }: { disponible: number }) {
       </div>
 
       {current.planAbonoSalario && <p className="text-xs text-muted-foreground">El abono se registra al finalizar el cuadre.</p>}
+      {current.planAbonoSalario?.nuevaDeuda && (
+        <Row label={`Cuenta del turno · ${current.planAbonoSalario.nuevaDeuda.concepto}`}
+          value={formatoCUP(current.planAbonoSalario.nuevaDeuda.total)} />
+      )}
       <Row label="Salario disponible" value={formatoCUP(disponible)} />
       <Row label="A entregar" value={formatoCUP(Math.max(0, disponible - (current.descuentoDeudas ?? 0)))} />
       {(current.descuentoDeudas ?? 0) > 0 && (
@@ -3455,6 +3484,30 @@ function PagarDeudasDependientePanel({ disponible }: { disponible: number }) {
             <DialogTitle>Pagar deudas de {nombre}</DialogTitle>
           </DialogHeader>
           <div className="space-y-2 max-h-[50vh] overflow-y-auto">
+            {puedeAgregarCuenta && (
+              <fieldset className="space-y-2 rounded-xl border border-border p-3">
+                <legend className="px-1 text-xs font-semibold">Cuenta de este turno</legend>
+                <label className="block text-xs">Concepto
+                  <Input maxLength={120} value={cuentaTurno.concepto}
+                    onChange={(e) => setCuentaTurno({ ...cuentaTurno, concepto: e.target.value })} />
+                </label>
+                <label className="block text-xs">Importe de la deuda
+                  <NumberInput value={cuentaTurno.total} onChange={(total) => setCuentaTurno({ ...cuentaTurno, total })} />
+                </label>
+                <label className="block text-xs">Descontar del salario
+                  <NumberInput value={cuentaTurno.descuento}
+                    onChange={(descuento) => setCuentaTurno({ ...cuentaTurno, descuento })} />
+                </label>
+                <Row label="Saldo de la cuenta" value={formatoCUP(Math.max(0, importeTurno - descuentoTurno))} />
+                {cuentaInvalida && <p className="text-xs text-destructive">Revisa el concepto y el importe del descuento.</p>}
+                {hayCuenta && <Button type="button" size="sm" variant="ghost"
+                  onClick={() => setCuentaTurno({ concepto: "", total: 0, descuento: 0 })}>Quitar cuenta del turno</Button>}
+              </fieldset>
+            )}
+            {!puedeAgregarCuenta && hayCuenta && (
+              <Button type="button" size="sm" variant="outline"
+                onClick={() => setCuentaTurno({ concepto: "", total: 0, descuento: 0 })}>Quitar cuenta del turno</Button>
+            )}
             {pendientes.map((d) => (
               <div key={d.id} className="rounded-xl border border-border p-3 space-y-2">
                 <div className="flex items-center justify-between text-xs">
@@ -3520,7 +3573,7 @@ function PagarDeudasDependientePanel({ disponible }: { disponible: number }) {
             <Button variant="outline" onClick={() => setAbierto(false)}>
               Cancelar
             </Button>
-            <Button onClick={registrar} disabled={excede || (totalSel <= 0 && !current.planAbonoSalario)}>
+            <Button onClick={registrar} disabled={excede || cuentaInvalida || (totalSel <= 0 && !current.planAbonoSalario)}>
               Guardar descuento para el cierre
             </Button>
           </DialogFooter>

@@ -183,6 +183,7 @@ export type Cuadre = {
   planAbonoSalario?: {
     clienteId: string;
     aplicaciones: { deuda_id: string; monto: number }[];
+    nuevaDeuda?: { id: string; total: number; concepto: string };
   };
   recogidas?: Recogida[];
   importadoDe?: string;

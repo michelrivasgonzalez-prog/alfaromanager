@@ -309,6 +309,9 @@ export default function ClienteDetalle() {
             .flat()
             .filter((ap) => ap.abono_id === a.id);
           const deudaRef = (deudas.data ?? []).find((d) => d.id === apps[0]?.deuda_id);
+          const deudaTurno = (deudas.data ?? []).find((d) =>
+            d.cuadre_label?.startsWith("Cuenta del turno · ") && apps.some((ap) => ap.deuda_id === d.id)
+          );
           const label =
             deudaRef?.cuadre_label ??
             (deudaRef ? format(new Date(deudaRef.fecha), "dd MMM yyyy", { locale: es }) : "Crédito a favor");
@@ -321,6 +324,11 @@ export default function ClienteDetalle() {
                     {a.usuario_nombre ? ` · ${a.usuario_nombre}` : ""}
                   </div>
                   <div className="text-[11px] text-muted-foreground">{label} · {origenAbono(a)}</div>
+                  {deudaTurno && (
+                    <Link to={`?deuda=${encodeURIComponent(deudaTurno.id)}`} className="text-xs font-medium underline">
+                      Ver deuda del turno
+                    </Link>
+                  )}
                   {a.nota && <div className="text-[11px] italic text-muted-foreground">{a.nota}</div>}
                   {a.reversa_de && (
                     <span className="rounded-full bg-muted px-1.5 py-0.5 text-[9px] font-semibold text-muted-foreground">

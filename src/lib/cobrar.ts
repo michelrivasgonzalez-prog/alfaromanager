@@ -382,6 +382,14 @@ export function origenAbono(abono: Abono) {
 export async function cerrarCuadreConAbono(cuadre: import("@/store/cuadreStore").Cuadre, disponible: number) {
   const plan = cuadre.planAbonoSalario;
   if (!plan) throw new Error("Falta el plan de abono del cuadre.");
+  if (plan.nuevaDeuda) {
+    const { data, error } = await (supabase as any).rpc("alfaro_cerrar_cuadre_con_deuda_turno", {
+      p_token: tokenCxC(), datos: cuadre, cliente_id: plan.clienteId,
+      aplicaciones: plan.aplicaciones, disponible, nueva_deuda: plan.nuevaDeuda,
+    });
+    if (error) throw error;
+    return data as import("@/store/cuadreStore").Cuadre;
+  }
   const { data, error } = await (supabase as any).rpc(PIN_UNIFICADO_ACTIVO ? "alfaro_cerrar_cuadre_con_abono" : "cerrar_cuadre_con_abono", {
     ...(PIN_UNIFICADO_ACTIVO ? { p_token: tokenCxC() } : {}),
     datos: cuadre, cliente_id: plan.clienteId, aplicaciones: plan.aplicaciones, disponible,
