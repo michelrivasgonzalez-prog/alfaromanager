@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import InstallPrompt from "@/components/InstallPrompt";
 import PWAUpdateManager from "@/components/PWAUpdateManager";
-import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -39,6 +39,7 @@ usePinStore.subscribe((next, previous) => {
 });
 
 function RequireAuth({ children }: { children: JSX.Element }) {
+  const { pathname, search, hash } = useLocation();
   const currentUserId = usePinStore((s) => s.currentUserId);
   const role = usePinStore((s) => s.users.find(u => u.id === s.currentUserId)?.role);
   const valid = usePinStore((s) => sessionIsValid(s.sessionClock, role));
@@ -98,7 +99,7 @@ function RequireAuth({ children }: { children: JSX.Element }) {
       window.removeEventListener("focus", onFocus);
     };
   }, [currentUserId, role, sessionToken]);
-  if (!currentUserId) return <Navigate to="/auth" replace />;
+  if (!currentUserId) return <Navigate to="/auth" state={{ volverA: pathname + search + hash }} replace />;
   if (!valid) return null;
   if (PIN_UNIFICADO_ACTIVO && (!sessionToken || verifiedToken !== sessionToken)) {
     return <div className="mx-auto max-w-sm p-6 text-center text-sm text-muted-foreground">Verificando sesión con el servidor. Comprueba la conexión.<button className="mt-4 block w-full underline" onClick={() => usePinStore.getState().logout()}>Volver al acceso general</button></div>;
