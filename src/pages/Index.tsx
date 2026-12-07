@@ -23,8 +23,6 @@ import {
   TrendingUp,
   Wallet,
 } from "lucide-react";
-import coffeeHero from "@/assets/coffee-hero.jpg";
-const mipymeHero = "/mipyme-hero.svg";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { useCuadreStore, PUNTOS, PuntoVenta, calcCuadre } from "@/store/cuadreStore";
@@ -185,24 +183,20 @@ function InicioAdministracion() {
             const c = currents[p];
             const Icon = p === "Cafetería" ? Coffee : Store;
             return (
-              <div key={p} className={cn(
-                "alfaro-action-tile min-w-0",
-                p === "Cafetería" ? "bg-primary" : "bg-secondary"
-              )}>
-                <img src={p === "Cafetería" ? coffeeHero : mipymeHero} alt="" aria-hidden="true"
-                  className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-45" />
-                <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/60 via-black/20 to-black/10" />
+              <div key={p} className="alfaro-action-tile min-w-0">
                 <button type="button" onClick={() => onStart(p)}
-                  className="relative z-10 flex h-full w-full flex-col justify-between gap-5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white">
+                  className="flex h-full w-full flex-col justify-between gap-5 rounded-xl text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                   <div className="space-y-2">
-                    <Icon className="h-7 w-7" aria-hidden="true" />
+                    <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-accent text-secondary">
+                      <Icon className="h-5 w-5" aria-hidden="true" />
+                    </span>
                     <h2 className="text-lg font-extrabold leading-tight sm:text-2xl">{p === "Mipyme" ? "MiPyME" : p}</h2>
-                    <p className="text-xs leading-snug text-white/90">
+                    <p className="text-xs leading-snug text-muted-foreground">
                       {c ? "Borrador en curso · Paso " + (lastStep[p] || 1) :
                         p === "Cafetería" ? "Ventas y cuadre de caja" : "Punto de venta e inventario"}
                     </p>
                   </div>
-                  <span className="inline-flex w-fit max-w-full items-center gap-1 rounded-full bg-white/95 px-3 py-2 text-xs font-bold text-primary sm:text-sm">
+                  <span className="inline-flex w-fit max-w-full items-center gap-1 rounded-full bg-[var(--action)] px-3 py-2 text-xs font-bold text-[color:var(--action-foreground)] sm:text-sm">
                     {c ? "Continuar" : "Abrir cuadre"} <ChevronRight className="h-4 w-4 shrink-0" />
                   </span>
                 </button>

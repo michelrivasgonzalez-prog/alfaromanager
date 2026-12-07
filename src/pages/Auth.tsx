@@ -123,7 +123,7 @@ export default function Auth() {
                 Correo de contacto para recuperación segura cuando esté habilitada.
               </p>
             </div>
-            <Button type="submit" className="h-11 w-full rounded-xl gradient-primary">
+            <Button type="submit" className="h-11 w-full rounded-xl">
               Continuar
             </Button>
           </form>
@@ -268,9 +268,7 @@ function Wrapper({
 }) {
   return (
     <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-background px-4 py-8">
-      <div className="pointer-events-none absolute -left-40 -top-40 h-80 w-80 rounded-full bg-secondary/10 blur-3xl" />
-      <div className="pointer-events-none absolute -bottom-32 -right-40 h-80 w-80 rounded-full bg-primary/10 blur-3xl" />
-      <div className="relative w-full max-w-sm rounded-3xl border border-border/70 bg-card/95 p-5 shadow-elegant sm:p-7">
+      <div className="relative w-full max-w-sm rounded-3xl border border-border/70 bg-card/95 p-5 shadow-soft sm:p-7">
         <div className="mb-6 space-y-3 text-center">
           <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-secondary/10 text-secondary">
             <img src="/alfaro-logo-oficial.webp" alt="Logo oficial de AlFaro Café" className="h-full w-full rounded-2xl object-cover" />
