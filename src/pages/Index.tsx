@@ -104,6 +104,12 @@ function InicioAdministracion() {
   }, [canStart]);
 
   const avisoPrecuadre = new URLSearchParams(location.search).get("precuadre");
+  const avisoTurno = new URLSearchParams(location.search).get("turnoOperativo");
+  useEffect(() => {
+    if (avisoTurno && role === "admin") {
+      document.getElementById("control-turnos-operativos")?.scrollIntoView({ block: "start" });
+    }
+  }, [avisoTurno, role]);
   const avisoAtendido = useRef<string|null>(null);
   useEffect(()=>{
     if(!canStart || !avisoPrecuadre || avisoAtendido.current===avisoPrecuadre) return;

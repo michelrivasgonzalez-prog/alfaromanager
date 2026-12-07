@@ -140,7 +140,7 @@ export default function ControlTurnosOperativos() {
 
   if (role !== "admin") return null;
   return (
-    <section className="alfaro-surface space-y-3 p-4" aria-label="Control de Turnos y Relevos">
+    <section id="control-turnos-operativos" className="alfaro-surface scroll-mt-20 space-y-3 p-4" aria-label="Control de Turnos y Relevos">
       <div className="flex items-center justify-between gap-2">
         <div>
           <h2 className="text-base font-extrabold">Control de Turnos y Relevos</h2>
