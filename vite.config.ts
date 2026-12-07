@@ -46,6 +46,8 @@ export default defineConfig(({ mode }) => ({
         start_url: "/",
         scope: "/",
         display: "standalone",
+        // Cuando el sistema entrega el enlace a la PWA, reutiliza su ventana.
+        launch_handler: { client_mode: "navigate-existing" },
         orientation: "portrait",
         background_color: "#F7F1E6",
         theme_color: "#F7F1E6",
