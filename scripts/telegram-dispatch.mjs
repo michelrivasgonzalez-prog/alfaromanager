@@ -1,3 +1,8 @@
+import dns from "node:dns";
+import { request } from "node:https";
+
+dns.setDefaultResultOrder("ipv4first");
+
 const supabase = "https://ydrmzyddlpsaojzekgmv.supabase.co";
 const publishableKey = "sb_publishable_4K4YgbkLl70I04g_by_-QQ_9To7Q9J-";
 const secret = process.env.ALFARO_DISPATCH_SECRET?.trim();
@@ -49,26 +54,53 @@ function message(event) {
   };
 }
 
+const retryBeforeConnect = new Set(["EAI_AGAIN", "ENETUNREACH", "EHOSTUNREACH", "ECONNREFUSED"]);
+
+function postTelegram(body) {
+  return new Promise((resolve, reject) => {
+    const req = request({
+      hostname: "api.telegram.org",
+      path: `/bot${token}/sendMessage`,
+      method: "POST",
+      family: 4,
+      headers: { "content-type": "application/json", "content-length": Buffer.byteLength(body) },
+      signal: AbortSignal.timeout(7000),
+    }, (res) => {
+      let raw = "";
+      res.setEncoding("utf8");
+      res.on("data", (chunk) => { raw += chunk; });
+      res.once("error", reject);
+      res.once("end", () => {
+        try { resolve({ status: res.statusCode, result: JSON.parse(raw) }); }
+        catch { reject(Object.assign(new Error("Respuesta no válida"), { code: "INVALID_RESPONSE" })); }
+      });
+    });
+    req.once("error", reject);
+    req.end(body);
+  });
+}
+
 async function send(event) {
   let delay = Math.min(3600, 60 * 2 ** event.intentos);
-  try {
-    const response = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ chat_id: chat, ...message(event) }),
-      signal: AbortSignal.timeout(7000),
-      redirect: "error",
-    });
-    const result = await response.json();
-    if (response.ok && result.ok === true && Number.isSafeInteger(result.result?.message_id)) {
-      return { messageId: result.result.message_id, delay };
+  const body = JSON.stringify({ chat_id: chat, ...message(event) });
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    try {
+      const { status, result } = await postTelegram(body);
+      if (status === 200 && result.ok === true && Number.isSafeInteger(result.result?.message_id)) {
+        return { messageId: result.result.message_id, delay };
+      }
+      if (status === 429 && Number.isSafeInteger(result.parameters?.retry_after)) {
+        delay = Math.max(delay, result.parameters.retry_after);
+      }
+      console.error(`Telegram devolvió HTTP ${status}`);
+      break;
+    } catch (error) {
+      const code = typeof error.code === "string" && /^[A-Z_0-9]{1,32}$/.test(error.code)
+        ? error.code : "NETWORK_ERROR";
+      console.error(`Telegram IPv4: ${code} (intento ${attempt})`);
+      if (attempt === 2 || !retryBeforeConnect.has(code)) break;
+      await new Promise((resolve) => setTimeout(resolve, 500));
     }
-    if (response.status === 429 && Number.isSafeInteger(result.parameters?.retry_after)) {
-      delay = Math.max(delay, result.parameters.retry_after);
-    }
-    console.error(`Telegram devolvió HTTP ${response.status}`);
-  } catch (err) {
-    console.error("Falló la conexión con Telegram:", err.message);
   }
   return { messageId: null, delay };
 }

@@ -26,4 +26,4 @@ jobs:
           ALFARO_DISPATCH_SECRET: ${{ secrets.ALFARO_DISPATCH_SECRET }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-        run: node scripts/telegram-dispatch.mjs
+        run: node --dns-result-order=ipv4first scripts/telegram-dispatch.mjs

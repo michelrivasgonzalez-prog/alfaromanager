@@ -362,10 +362,13 @@ export function generarPDF(c: Cuadre) {
             )}</span></div>`
           : ""
       }
+      ${r.descuentoDeudas > 0 ? `
+        <div class="row"><span>Salario antes de abonos</span><span class="v">${fmtSalario(r.salarioAntesDeudas)}</span></div>
+        <div class="row bad"><span>− Descuento por pago de deudas</span><span class="v">${fmtSalario(r.descuentoDeudas)}</span></div>` : ""}
       ${
         r.deudaDependiente > 0
           ? ""
-          : `<div class="row total ok"><span>Salario calculado</span><span class="v">${fmtSalario(
+          : `<div class="row total ok"><span>Salario a entregar</span><span class="v">${fmtSalario(
               Math.max(0, r.salarioReal)
             )}</span></div>`
       }
