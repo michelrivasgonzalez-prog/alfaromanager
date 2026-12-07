@@ -31,18 +31,20 @@ async function rpc(name, args = {}) {
   return response.json();
 }
 
+const escapeHtml = (value) => String(value).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+
 function message(event) {
   if (event.evento === "prueba-manual-telegram-001") {
     return { text: "AlFaroCafé Manager · Aviso automático de prueba." };
   }
   const point = event.punto === "Mipyme" ? "MiPyME" : event.punto;
-  const header = ["☕ <b>AlFaroCafé Manager</b>", point].filter(Boolean).join(" · ");
+  const header = ["☕ <b>AlFaroCafé Manager</b>", point ? escapeHtml(point) : null].filter(Boolean).join(" · ");
   const titulo = event.titulo || titles[event.tipo] || "Aviso de AlFaroCafé";
   
   const text = [
     header,
-    `<b>${titulo}</b>`,
-    event.detalle ? `\n${event.detalle}` : null
+    `<b>${escapeHtml(titulo)}</b>`,
+    event.detalle ? `\n${escapeHtml(event.detalle)}` : null
   ].filter(Boolean).join("\n");
 
   const destination = new URL(event.destino || "/", app);
