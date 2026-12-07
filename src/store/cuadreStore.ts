@@ -178,6 +178,8 @@ export type Cuadre = {
   salarioModo: SalarioModo;
   porcentajeVenta: number;
   salarioDenominaciones: Denominaciones;
+  /** Importe histórico confirmado cuando no se conoce el desglose de billetes. */
+  salarioPagadoSinDesglose?: number;
   regimenSobrantes?: boolean;
   entregarSobranteMipyme?: boolean;
   sobranteGestion?: {
@@ -1131,7 +1133,7 @@ export const calcCuadre = (c: Cuadre) => {
     ? (centavos(salarioAntesDeudas) - centavos(descuentoDeudas)) / 100
     : salarioAntesDeudas - descuentoDeudas;
   const billetesPagados = Object.entries(c.salarioDenominaciones ?? {});
-  const pagoRevisado = c.sobranteGestion?.salarioPagadoReal;
+  const pagoRevisado = c.salarioPagadoSinDesglose ?? c.sobranteGestion?.salarioPagadoReal;
   const salarioPagado = billetesPagados.some(([, cantidad]) => cantidad > 0)
     ? billetesPagados.reduce((total, [billete, cantidad]) => total + Number(billete) * cantidad, 0)
     : typeof pagoRevisado === "number" && Number.isFinite(pagoRevisado) && pagoRevisado >= 0
