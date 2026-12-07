@@ -41,8 +41,8 @@ export function imprimirRecibo(r: ReciboData) {
   td{padding:7px 0;border-bottom:1px dashed #e5e7eb}
   td.r{text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
   .total{margin-top:16px;background:#ecfdf5;border:1px solid #a7f3d0;border-radius:12px;padding:12px;display:flex;justify-content:space-between;align-items:center}
-  .total span{font-size:12px;color:#065f46;text-transform:uppercase;letter-spacing:.06em}
-  .total b{font-size:22px;color:#065f46}
+  .total span{font-size:12px;color:#785218;text-transform:uppercase;letter-spacing:.06em}
+  .total b{font-size:22px;color:#785218}
   .foot{margin-top:18px;font-size:11px;color:#6b7280;text-align:center;line-height:1.6}
   @media print{body{background:#fff;padding:0}.card{border:none}}
 </style></head>

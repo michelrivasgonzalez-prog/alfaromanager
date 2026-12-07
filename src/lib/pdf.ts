@@ -118,16 +118,16 @@ export function generarPDF(c: Cuadre) {
   @page { size: A4; margin: 0.5cm; }
   html, body { margin: 0; }
   body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; color: #1a1a1a; padding: 0.5cm; font-size: 10.5px; }
-  header { display: flex; align-items: center; gap: 16px; border-bottom: 2px solid #4B3621; padding-bottom: 12px; margin-bottom: 16px; }
+  header { display: flex; align-items: center; gap: 16px; border-bottom: 2px solid #0C294C; padding-bottom: 12px; margin-bottom: 16px; }
   header img { height: 70px; width: 70px; object-fit: contain; }
   header .title { flex: 1; }
-  header h1 { margin: 0; font-size: 22px; color: #4B3621; letter-spacing: 0.5px; }
+  header h1 { margin: 0; font-size: 22px; color: #0C294C; letter-spacing: 0.5px; }
   header .sub { color: #555; font-size: 12px; margin-top: 2px; }
   header .meta { text-align: right; font-size: 11px; color: #555; }
-  h2 { font-size: 13px; color: #065F46; margin: 16px 0 6px; border-left: 4px solid #065F46; padding-left: 8px; }
+  h2 { font-size: 13px; color: #785218; margin: 16px 0 6px; border-left: 4px solid #BD923F; padding-left: 8px; }
   table { width: 100%; border-collapse: collapse; margin-bottom: 8px; table-layout: fixed; }
   th, td { padding: 1.5px 4px; border-bottom: 1px solid #e5e5e5; vertical-align: middle; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 10.5px; font-family: inherit; }
-  th { background: #f5efe6; color: #4B3621; text-transform: uppercase; font-size: 9px; letter-spacing: 0.4px; text-align: left; white-space: normal; }
+  th { background: #F7EDDA; color: #0C294C; text-transform: uppercase; font-size: 9px; letter-spacing: 0.4px; text-align: left; white-space: normal; }
   td.r, th.r { text-align: right; font-variant-numeric: tabular-nums; }
   td.l { text-align: left; }
   td.name, th.name { white-space: normal; word-break: break-word; }
@@ -138,11 +138,11 @@ export function generarPDF(c: Cuadre) {
   td.b { font-weight: 700; }
   tr.sub td { color: #666; font-size: 9.5px; background: #fafafa; font-family: inherit; }
 
-  tfoot td { font-weight: 700; background: #faf6f0; border-top: 2px solid #4B3621; font-size: 10.5px; font-family: inherit; }
+  tfoot td { font-weight: 700; background: #FAF7EF; border-top: 2px solid #0C294C; font-size: 10.5px; font-family: inherit; }
   .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
   .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; align-items: start; }
   .card { border: 1px solid #e5e5e5; border-radius: 8px; padding: 10px 12px; break-inside: avoid; }
-  .card h3 { margin: 0 0 6px; font-size: 11px; color: #4B3621; text-transform: uppercase; letter-spacing: 0.5px; }
+  .card h3 { margin: 0 0 6px; font-size: 11px; color: #0C294C; text-transform: uppercase; letter-spacing: 0.5px; }
   .card table.mini th, .card table.mini td { padding: 1px 3px; font-size: 10.5px; font-family: inherit; }
   .row { display: flex; justify-content: space-between; gap: 6px; padding: 2px 0; }
   .row .v { font-weight: 700; font-variant-numeric: tabular-nums; }
@@ -157,8 +157,8 @@ export function generarPDF(c: Cuadre) {
     .no-print { display: none; }
   }
   .actions { position: fixed; top: 12px; right: 12px; }
-  .actions button { background: #065F46; color: white; border: 0; padding: 8px 14px; border-radius: 6px; cursor: pointer; font-size: 12px; margin-left: 6px; }
-  .actions button.alt { background: #4B3621; }
+  .actions button { background: #785218; color: white; border: 0; padding: 8px 14px; border-radius: 6px; cursor: pointer; font-size: 12px; margin-left: 6px; }
+  .actions button.alt { background: #0C294C; }
 </style>
 </head>
 <body>

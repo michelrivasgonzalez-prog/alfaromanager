@@ -209,7 +209,7 @@ export default function AppLayout() {
             </div>
             <div className="min-w-0">
               <p className="truncate text-sm font-extrabold tracking-tight text-primary dark:text-foreground sm:text-lg">
-                AlFaroCafé <span className="text-secondary dark:text-emerald-300">Manager</span>
+                AlFaroCafé <span className="text-secondary">Manager</span>
               </p>
               <p className="truncate text-[11px] text-muted-foreground">
                 {nombre || "Administración"}

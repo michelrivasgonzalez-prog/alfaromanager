@@ -346,23 +346,23 @@ export default function Abonar() {
                     color: "#1a1a1a",
                   }}
                 >
-                  <div style={{ borderBottom: "2px solid #4B3621", paddingBottom: 8, marginBottom: 10 }}>
-                    <div style={{ fontSize: 18, fontWeight: 800, color: "#4B3621" }}>AlFaroCafé</div>
+                  <div style={{ borderBottom: "2px solid #0C294C", paddingBottom: 8, marginBottom: 10 }}>
+                    <div style={{ fontSize: 18, fontWeight: 800, color: "#0C294C" }}>AlFaroCafé</div>
                     <div style={{ fontSize: 11, color: "#666" }}>{esDependiente ? "Abono pendiente de aprobación" : "Comprobante de abono"}</div>
                   </div>
                   <div style={{ fontSize: 12, marginBottom: 4 }}><strong>Cliente:</strong> {cliente.nombre}</div>
                   <div style={{ fontSize: 12, marginBottom: 4 }}><strong>Fecha:</strong> {format(new Date(), "dd MMM yyyy HH:mm", { locale: es })}</div>
-                  <div style={{ fontSize: 14, margin: "10px 0", padding: "8px 10px", background: "#065F46", color: "white", borderRadius: 8, textAlign: "center", fontWeight: 700 }}>
+                  <div style={{ fontSize: 14, margin: "10px 0", padding: "8px 10px", background: "#785218", color: "white", borderRadius: 8, textAlign: "center", fontWeight: 700 }}>
                     Monto abonado: {fmt(comprobante.monto)}
                   </div>
-                  <div style={{ fontSize: 11, fontWeight: 700, marginBottom: 4, color: "#4B3621" }}>Distribución</div>
+                  <div style={{ fontSize: 11, fontWeight: 700, marginBottom: 4, color: "#0C294C" }}>Distribución</div>
                   {comprobante.aplicaciones.map((a, i) => (
                     <div key={i} style={{ display: "flex", justifyContent: "space-between", fontSize: 11, borderBottom: "1px solid #eee", padding: "4px 0" }}>
                       <span>{a.deuda.cuadre_label ?? format(new Date(a.deuda.fecha), "dd/MM/yyyy", { locale: es })}</span>
                       <span style={{ fontWeight: 700, fontVariantNumeric: "tabular-nums" }}>{fmt(a.monto)}</span>
                     </div>
                   ))}
-                  <div style={{ marginTop: 10, padding: "6px 10px", background: "#f5efe6", borderRadius: 6, fontSize: 12, display: "flex", justifyContent: "space-between" }}>
+                  <div style={{ marginTop: 10, padding: "6px 10px", background: "#F7EDDA", borderRadius: 6, fontSize: 12, display: "flex", justifyContent: "space-between" }}>
                     <span>Saldo pendiente</span>
                     <strong>{fmt(comprobante.saldoRestante)}</strong>
                   </div>

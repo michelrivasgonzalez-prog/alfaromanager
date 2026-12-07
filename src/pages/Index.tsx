@@ -171,7 +171,7 @@ function InicioAdministracion() {
             <img src="/alfaro-logo-oficial.webp" alt="Logo oficial de AlFaro Café" className="h-full w-full rounded-2xl object-cover" />
           </span>
           <div className="min-w-0">
-            <p className="text-xs font-medium text-secondary dark:text-emerald-300">AlFaroCafé Manager</p>
+            <p className="text-xs font-medium text-secondary">AlFaroCafé Manager</p>
             <h1 className="text-xl font-extrabold tracking-tight sm:text-2xl">Centro de Control</h1>
             <p className="text-xs text-muted-foreground sm:text-sm">Cuadres, inventario y avisos en un solo lugar.</p>
           </div>
