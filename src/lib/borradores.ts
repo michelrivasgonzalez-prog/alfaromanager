@@ -1,7 +1,7 @@
 import { supabase } from "@/integrations/supabase/client";
 import { ensureCloudSession } from "@/lib/cloudBootstrap";
 import { PIN_UNIFICADO_ACTIVO, sesionUnificadaActual } from "@/lib/sesionUnificada";
-import { PUNTOS, PuntoVenta, useCuadreStore, Cuadre, cacheCuadreEnTransicion } from "@/store/cuadreStore";
+import { PUNTOS, PuntoVenta, useCuadreStore, Cuadre, cacheCuadreEnTransicion, borradorCuadreProtegido } from "@/store/cuadreStore";
 
 /**
  * Borradores de cuadre en la nube: el cuadre en curso de cada punto se guarda
@@ -18,6 +18,7 @@ let aplicando = false;
 const timers: Partial<Record<PuntoVenta, ReturnType<typeof setTimeout>>> = {};
 
 async function pushBorrador(p: PuntoVenta, expectedToken = sesionUnificadaActual()?.token) {
+  if (!navigator.onLine || borradorCuadreProtegido(p)) return;
   if (PIN_UNIFICADO_ACTIVO && (!expectedToken || sesionUnificadaActual()?.token !== expectedToken || sesionUnificadaActual()?.rol === "dependiente")) return;
   const s = useCuadreStore.getState();
   const payload: Borrador = {
@@ -25,8 +26,9 @@ async function pushBorrador(p: PuntoVenta, expectedToken = sesionUnificadaActual
     step: s.lastStep[p] ?? 1,
     updatedAt: localTs(p) || new Date().toISOString(),
   };
-  await ensureCloudSession();
-  if (PIN_UNIFICADO_ACTIVO && sesionUnificadaActual()?.token !== expectedToken) return;
+  if (!await ensureCloudSession()) return;
+  if (borradorCuadreProtegido(p) ||
+      (PIN_UNIFICADO_ACTIVO && sesionUnificadaActual()?.token !== expectedToken)) return;
   const { error } = await (supabase as any)
     .from("app_settings")
     .upsert({ id: rowId(p), settings: payload, updated_at: new Date().toISOString() });
@@ -45,6 +47,7 @@ export async function pullBorradores() {
   if (error) throw error;
   if (PIN_UNIFICADO_ACTIVO && sesionUnificadaActual()?.token !== token) return;
   for (const p of PUNTOS) {
+    if (borradorCuadreProtegido(p)) continue;
     const row = (data ?? []).find((r: any) => r.id === rowId(p));
     const remote = row?.settings as Borrador | undefined;
     const mine = localTs(p);

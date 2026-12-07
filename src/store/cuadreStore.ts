@@ -5,13 +5,26 @@ const cacheUnificada = true;
 let cacheOwner: string | null = null;
 let cacheSwitching = false;
 const cacheKey = (name: string) => cacheOwner ? `${name}:perfil:${cacheOwner}` : null;
+const claveCierrePendiente = (punto: PuntoVenta) => cacheKey(`alfarocafe-cierre-pendiente:${punto}`);
 const scopedStorage = () => ({
   getItem(name: string) { const key = cacheKey(name); return key ? localStorage.getItem(key) : null; },
   setItem(name: string, value: string) {
     const key = cacheKey(name);
     if (!key) return;
     try {
+      const anterior = navigator.onLine ? null : localStorage.getItem(key);
       localStorage.setItem(key, value);
+      if (!navigator.onLine && anterior !== value) {
+        const previos = JSON.parse(anterior ?? "null")?.state?.currents;
+        const actuales = JSON.parse(value)?.state?.currents;
+        for (const punto of PUNTOS) {
+          const actual = actuales?.[punto];
+          const pendiente = claveCierrePendiente(punto);
+          if (actual?.id && pendiente && JSON.stringify(actual) !== JSON.stringify(previos?.[punto])) {
+            localStorage.setItem(pendiente, actual.id);
+          }
+        }
+      }
     } catch (err) {
       // Conserva las claves antiguas porque pueden contener datos sin sincronizar.
       console.warn("No se pudo persistir en almacenamiento local por límite de cuota:", err);
@@ -1192,6 +1205,42 @@ export const sugerirPagoSalario = (
 /** Never hydrate one operator's business data into another operator's UI.
  * Legacy storage is retained untouched for a verified migration/rollback. */
 export function cacheCuadreEnTransicion() { return cacheSwitching; }
+
+export function borradorCuadreProtegido(punto: PuntoVenta) {
+  const clave = claveCierrePendiente(punto);
+  const actual = useCuadreStore.getState().currents[punto];
+  try {
+    return !!clave && !!actual && localStorage.getItem(clave) === actual.id;
+  } catch {
+    return false;
+  }
+}
+
+export function conservarCuadreParaCerrar(punto: PuntoVenta) {
+  const clave = claveCierrePendiente(punto);
+  const almacenamiento = cacheKey("alfarocafe-store");
+  const actual = useCuadreStore.getState().currents[punto];
+  if (!clave || !almacenamiento || !actual) return false;
+  try {
+    // El middleware guarda de forma síncrona. Comprueba el contenido, incluso
+    // si el navegador rechazó la última escritura por cuota.
+    const guardado = JSON.parse(localStorage.getItem(almacenamiento) ?? "null")?.state?.currents?.[punto];
+    if (JSON.stringify(guardado) !== JSON.stringify(actual)) return false;
+    localStorage.setItem(clave, actual.id);
+    return true;
+  } catch {
+    return false;
+  }
+}
+export function limpiarMarcaCierrePendiente(punto: PuntoVenta, id: string) {
+  const clave = claveCierrePendiente(punto);
+  try {
+    if (clave && localStorage.getItem(clave) === id) localStorage.removeItem(clave);
+  } catch (error) {
+    console.warn("No se pudo limpiar la marca de cierre local", error);
+  }
+}
+
 export async function seleccionarCacheCuadre(usuarioId: string | null) {
   if (!cacheUnificada || cacheOwner === usuarioId) return;
   cacheSwitching = true;

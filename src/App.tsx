@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import InstallPrompt from "@/components/InstallPrompt";
 import PWAUpdateManager from "@/components/PWAUpdateManager";
@@ -27,6 +27,7 @@ import Auth from "./pages/Auth";
 import NotFound from "./pages/NotFound";
 import { usePinStore } from "@/store/pinStore";
 import { sessionIsValid } from "@/lib/sessionClock";
+import { puedeContinuarLocalmente, verificacionRenovada, type VerificacionLocal } from "@/lib/accesoDuranteCorte";
 import { PIN_UNIFICADO_ACTIVO, comprobarSesionUnificada, sesionUnificadaActual } from "@/lib/sesionUnificada";
 
 const queryClient = new QueryClient();
@@ -44,7 +45,9 @@ function RequireAuth({ children }: { children: JSX.Element }) {
   const role = usePinStore((s) => s.users.find(u => u.id === s.currentUserId)?.role);
   const valid = usePinStore((s) => sessionIsValid(s.sessionClock, role));
   const sessionToken = PIN_UNIFICADO_ACTIVO ? sesionUnificadaActual(currentUserId)?.token : undefined;
-  const [verifiedToken, setVerifiedToken] = useState<string | null>(null);
+  const [verificacion, setVerificacion] = useState<VerificacionLocal | null>(null);
+  const pruebaLocal = useRef<VerificacionLocal | null>(null);
+  const [conexionInterrumpida, setConexionInterrumpida] = useState(!navigator.onLine);
   useEffect(() => {
     if (!currentUserId) return;
     let active = true;
@@ -52,28 +55,45 @@ function RequireAuth({ children }: { children: JSX.Element }) {
     let lastActivityRpc = 0;
     const checkServer = async (renew = false) => {
       if (!PIN_UNIFICADO_ACTIVO || checking || !active) return;
-      const token = sesionUnificadaActual(currentUserId)?.token;
-      if (!token || token !== sessionToken) {
+      const sesion = sesionUnificadaActual(currentUserId);
+      if (!sesion || sesion.token !== sessionToken) {
         usePinStore.getState().logout();
         return;
       }
+      if (!navigator.onLine) {
+        setConexionInterrumpida(true);
+        return;
+      }
       checking = true;
+      const solicitud = Date.now();
+      const renovar = renew || pruebaLocal.current?.token !== sesion.token;
       try {
-        const ok = await comprobarSesionUnificada(renew);
-        if (!active || sesionUnificadaActual(currentUserId)?.token !== token) return;
-        if (!ok) usePinStore.getState().logout();
-        else setVerifiedToken(token);
+        const ok = await comprobarSesionUnificada(renovar);
+        if (!active || sesionUnificadaActual(currentUserId)?.token !== sesion.token) return;
+        if (!ok) {
+          usePinStore.getState().logout();
+          return;
+        }
+        if (renovar) {
+          const actual = verificacionRenovada(sesion.token, sesion.rol, sesion.vence, solicitud);
+          pruebaLocal.current = actual;
+          setVerificacion(actual);
+        }
+        setConexionInterrumpida(!navigator.onLine);
       } catch {
-        // No offline authorization in unified mode until an explicit safe
-        // offline policy has been designed and tested.
-        if (active && sesionUnificadaActual(currentUserId)?.token === token) setVerifiedToken(null);
+        if (active && sesionUnificadaActual(currentUserId)?.token === sesion.token) {
+          setConexionInterrumpida(true);
+        }
       } finally { checking = false; }
     };
     void checkServer();
     const check = () => {
       const s = usePinStore.getState();
       const currentRole = s.users.find(u => u.id === s.currentUserId)?.role;
-      if (s.currentUserId && !sessionIsValid(s.sessionClock, currentRole)) s.logout();
+      const prueba = pruebaLocal.current;
+      if (s.currentUserId && (!sessionIsValid(s.sessionClock, currentRole) ||
+        (PIN_UNIFICADO_ACTIVO && prueba && prueba.token === sessionToken &&
+          !puedeContinuarLocalmente(prueba, sesionUnificadaActual(currentUserId)?.token)))) s.logout();
     };
     const activity = () => {
       usePinStore.getState().recordActivity();
@@ -83,6 +103,9 @@ function RequireAuth({ children }: { children: JSX.Element }) {
       }
     };
     const onFocus = () => { check(); void checkServer(); };
+    const onOffline = () => setConexionInterrumpida(true);
+    window.addEventListener("offline", onOffline);
+    window.addEventListener("online", onFocus);
     const events = ["pointerdown", "keydown", "touchstart"];
     events.forEach(event => window.addEventListener(event, activity, { passive: true }));
     document.addEventListener("visibilitychange", onFocus);
@@ -97,14 +120,23 @@ function RequireAuth({ children }: { children: JSX.Element }) {
       events.forEach(event => window.removeEventListener(event, activity));
       document.removeEventListener("visibilitychange", onFocus);
       window.removeEventListener("focus", onFocus);
+      window.removeEventListener("offline", onOffline);
+      window.removeEventListener("online", onFocus);
     };
   }, [currentUserId, role, sessionToken]);
   if (!currentUserId) return <Navigate to="/auth" state={{ volverA: pathname + search + hash }} replace />;
   if (!valid) return null;
-  if (PIN_UNIFICADO_ACTIVO && (!sessionToken || verifiedToken !== sessionToken)) {
+  if (PIN_UNIFICADO_ACTIVO && !puedeContinuarLocalmente(verificacion, sessionToken)) {
     return <div className="mx-auto max-w-sm p-6 text-center text-sm text-muted-foreground">Verificando sesión con el servidor. Comprueba la conexión.<button className="mt-4 block w-full underline" onClick={() => usePinStore.getState().logout()}>Volver al acceso general</button></div>;
   }
-  return children;
+  return <>
+    {conexionInterrumpida && (
+      <p role="status" className="sticky top-0 z-50 bg-amber-100 px-3 py-2 text-center text-xs text-amber-950">
+        Conexión interrumpida. Puedes continuar con los borradores disponibles en este dispositivo.
+      </p>
+    )}
+    {children}
+  </>;
 }
 
 function RequireRole({
