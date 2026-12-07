@@ -10,6 +10,7 @@ import { usePinStore } from "@/store/pinStore";
 import { useCuadreStore } from "@/store/cuadreStore";
 import { entrarConPinDeCaja } from "@/lib/cajaSobrantes";
 import { PIN_UNIFICADO_ACTIVO } from "@/lib/sesionUnificada";
+import { mensajeErrorAcceso } from "@/lib/mensajesAcceso";
 import { ensureCloudSession } from "@/lib/cloudBootstrap";
 import { pullPinUsers, pushPinUser } from "@/lib/sync";
 
@@ -174,8 +175,8 @@ export default function Auth() {
               }
               await login(p);
               toast.success(`Bienvenido, ${u.nombre}`);
-            } catch (err: any) {
-              setError(err.message || "Error");
+            } catch {
+              setError("No pudimos preparar el acceso. Revisa tu conexión e inténtalo de nuevo.");
             } finally {
               setBusy(false);
             }
@@ -234,16 +235,16 @@ export default function Auth() {
               toast.success(`Hola, ${u.nombre}`);
               return;
             }
-            if (PIN_UNIFICADO_ACTIVO) { setError("PIN incorrecto"); return; }
+            if (PIN_UNIFICADO_ACTIVO) { setError(mensajeErrorAcceso(new Error("PIN incorrecto"), true)); return; }
             // Fallback por si inicia con PIN validado desde el servidor
             const deCaja = await entrarConPinDeCaja(p);
             if (deCaja) {
               toast.success(`Hola, ${deCaja.nombre}`);
               return;
             }
-            setError("PIN incorrecto");
+            setError(mensajeErrorAcceso(new Error("PIN incorrecto"), true));
           } catch (error) {
-            setError(error instanceof Error ? error.message : "No se pudo verificar el PIN.");
+            setError(mensajeErrorAcceso(error, navigator.onLine));
           } finally {
             setBusy(false);
           }
