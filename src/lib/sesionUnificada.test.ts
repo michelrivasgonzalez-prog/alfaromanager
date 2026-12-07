@@ -61,7 +61,7 @@ describe("Sesión unificada", () => {
   it("no inicia una sesión local alternativa sin red", async () => {
     mocks.cloud.mockResolvedValue(false);
     const m = await import("./sesionUnificada");
-    await expect(m.iniciarSesionUnificada("123456")).rejects.toThrow("Sin conexión");
+    await expect(m.iniciarSesionUnificada("123456")).rejects.toThrow("No se pudo verificar la sesión con el servidor. Revisa la conexión e inténtalo de nuevo en un minuto.");
     expect(mocks.rpc).not.toHaveBeenCalled();
     expect(m.sesionUnificadaActual()).toBeNull();
   });
