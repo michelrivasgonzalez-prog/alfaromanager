@@ -109,3 +109,10 @@ describe("Fondo antes del salario", () => {
     }
   });
 });
+
+it("muestra el pago histórico confirmado sin inventar denominaciones", () => {
+  const r = calcCuadre({
+    ...turno(), finalizado: true, salarioDenominaciones: {}, salarioPagadoSinDesglose: 2450,
+  });
+  expect(r.salarioPagado).toBe(2450);
+});

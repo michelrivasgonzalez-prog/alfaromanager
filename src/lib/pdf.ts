@@ -90,11 +90,6 @@ export function generarPDF(c: Cuadre) {
     .filter(Boolean)
     .join("");
 
-  const totalPagado = Object.entries(c.salarioDenominaciones).reduce(
-    (s, [b, n]) => s + Number(b) * n,
-    0
-  );
-
   const diasTrabajadosStr = formatDiasTrabajados(c.diasTrabajados);
 
   const productosBloqueados = c.productos.filter((p) => p.notaDesbloqueo);
@@ -391,12 +386,10 @@ export function generarPDF(c: Cuadre) {
         <thead><tr><th>Billete</th><th class="r">Cantidad</th><th class="r">Importe</th></tr></thead>
         <tbody>${
           denominacionPagoRows ||
-          `<tr><td colspan="3" style="text-align:center;color:#999">—</td></tr>`
+          `<tr><td colspan="3" style="text-align:center;color:#999">Sin desglose de billetes</td></tr>`
         }</tbody>
       </table>
-      <div class="row total"><span>Total entregado</span><span class="v">${fmt(
-        totalPagado
-      )}</span></div>
+      <div class="row total"><span>Total entregado</span><span class="v">${r.salarioPagado === null ? "Sin confirmar" : fmt(r.salarioPagado)}</span></div>
     </div>
     <div class="card">
       <h3>Resumen final</h3>
