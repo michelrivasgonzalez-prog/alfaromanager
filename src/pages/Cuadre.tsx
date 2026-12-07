@@ -79,6 +79,9 @@ import {
   totalRecogidas,
   useCuadreStore,
   puntoHabitual,
+  borradorCuadreProtegido,
+  conservarCuadreParaCerrar,
+  limpiarMarcaCierrePendiente,
 } from "@/store/cuadreStore";
 import { generarPDF } from "@/lib/pdf";
 import { productosSinCosto } from "@/lib/costosCuadre";
@@ -100,7 +103,7 @@ import { marcarPrecuadreConciliado } from "@/lib/turnos";
 import { useAuth } from "@/hooks/useAuth";
 import { useControlTurnos } from "@/hooks/useControlTurnos";
 import { listarEntregasEfectivo, recogidaDesdeEntrega, codigoEntrega, fajosDuplicadosEnCuadres, cuadreQueUsoEntrega, formatoFechaEntrega } from "@/lib/entregasEfectivo";
-import { PIN_UNIFICADO_ACTIVO } from "@/lib/sesionUnificada";
+import { PIN_UNIFICADO_ACTIVO, comprobarSesionUnificada } from "@/lib/sesionUnificada";
 import { ensureCloudSession } from "@/lib/cloudBootstrap";
 import { pushAllCatalogo, pushCuadre } from "@/lib/sync";
 import { fmtDinero, fmtCant } from "@/lib/format";
@@ -2985,12 +2988,45 @@ function Step10({ onClose }: { onClose: (cuadreId?: string) => void }) {
   const { role: rolReal } = useAuth();
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [cerrando, setCerrando] = useState(false);
+  const [borradorConfirmado, setBorradorConfirmado] = useState(false);
+  const [sinRed, setSinRed] = useState(!navigator.onLine);
+  useEffect(() => {
+    const actualizar = () => setSinRed(!navigator.onLine);
+    window.addEventListener("online", actualizar);
+    window.addEventListener("offline", actualizar);
+    return () => {
+      window.removeEventListener("online", actualizar);
+      window.removeEventListener("offline", actualizar);
+    };
+  }, []);
   const enCurso = useRef(false);
   const current = currents[activePunto];
   if (!current) return null;
   const isAdmin = role === "admin";
   const c = calcCuadre(current);
   const sinCosto10 = productosSinCosto(current.productos);
+  const cierreEnServidor = !!current.planAbonoSalario ||
+    (current.fondoFaltantePropuesto ?? current.fondoFaltante?.monto) !== undefined ||
+    (current.recogidas ?? []).some((r) => r.entregaEfectivoId);
+  const conservarBorrador = () => {
+    const guardado = conservarCuadreParaCerrar(activePunto);
+    setBorradorConfirmado(guardado);
+    if (guardado) toast.success("Borrador guardado en este dispositivo. Puedes retomarlo en el paso 10.");
+    else toast.error("No pude confirmar el guardado local. Mantén esta pantalla abierta.");
+    return guardado;
+  };
+  const verificarCierre = async () => {
+    if (!navigator.onLine || !await ensureCloudSession()) {
+      conservarBorrador();
+      return false;
+    }
+    if (PIN_UNIFICADO_ACTIVO && !await comprobarSesionUnificada()) {
+      conservarBorrador();
+      toast.error("La sesión debe verificarse antes de confirmar el cierre.");
+      return false;
+    }
+    return true;
+  };
 
   const finalizarTurno = async () => {
     if (enCurso.current) return;
@@ -3034,7 +3070,7 @@ function Step10({ onClose }: { onClose: (cuadreId?: string) => void }) {
       enCurso.current = true;
       setCerrando(true);
       try {
-        if (!await ensureCloudSession()) throw new Error("Conéctate a internet para guardar la liquidación.");
+        if (!await verificarCierre()) return;
         const store = useCuadreStore.getState();
         const { fondoFaltanteOperacion, ...datos } = current;
         const snap = { ...datos, finalizado: true, regimenSobrantes: current.regimenSobrantes ?? esTurnoFondoSobrantes(current) };
@@ -3057,6 +3093,7 @@ function Step10({ onClose }: { onClose: (cuadreId?: string) => void }) {
         const turnoId = guardado.precuadre?.turnoId;
         if (turnoId) void marcarPrecuadreConciliado(turnoId).catch(console.warn);
       } catch (error) {
+        conservarBorrador();
         toast.error((error as Error).message || "No se pudo guardar la liquidación.");
         return;
       } finally {
@@ -3067,12 +3104,12 @@ function Step10({ onClose }: { onClose: (cuadreId?: string) => void }) {
       // Los fajos digitales necesitan confirmación atómica en la nube antes del cierre local.
       enCurso.current = true; setCerrando(true);
       try {
-        if (!await ensureCloudSession()) throw Error("Conéctate para verificar que los fajos no estén contabilizados en otro turno.");
+        if (!await verificarCierre()) return;
         const snap = {...current, finalizado:true, regimenSobrantes:current.regimenSobrantes??esTurnoFondoSobrantes(current)};
         await pushCuadre(snap);
         finalizar(snap);
         void qc.invalidateQueries({queryKey:["alfaro-efectivo-admin"]});
-      } catch(error) { toast.error((error as Error).message || "No se pudo verificar el efectivo."); return; }
+      } catch(error) { conservarBorrador(); toast.error((error as Error).message || "No se pudo verificar el efectivo."); return; }
       finally {enCurso.current=false;setCerrando(false);}
     } else {
       finalizar();
@@ -3084,6 +3121,7 @@ function Step10({ onClose }: { onClose: (cuadreId?: string) => void }) {
         .then(() => useCuadreStore.getState().clearPendingCuadre(snap.id))
         .catch(() => toast.warning("Guardado en el teléfono. Se subirá cuando haya conexión."));
     }
+    limpiarMarcaCierrePendiente(activePunto, current.id);
     if (!guardabaHistoricoConFondo) {
       localStorage.setItem("alfaro-catalogo-pending", "1");
       pushAllCatalogo()
@@ -3224,13 +3262,25 @@ function Step10({ onClose }: { onClose: (cuadreId?: string) => void }) {
           <div />
         )}
         <Button
-          onClick={() => setConfirmOpen(true)}
+          onClick={() => { if (sinRed && cierreEnServidor) conservarBorrador(); else setConfirmOpen(true); }}
           disabled={sinCosto10.length > 0 || cerrando}
           className="h-12 rounded-xl gradient-emerald text-secondary-foreground shadow-emerald"
         >
-          <CheckCircle2 className="mr-2 h-4 w-4" /> Finalizar turno
+          <CheckCircle2 className="mr-2 h-4 w-4" /> {sinRed && cierreEnServidor ? "Guardar para finalizar" : "Finalizar turno"}
         </Button>
       </div>
+      {(sinRed || borradorConfirmado || borradorCuadreProtegido(activePunto)) && (
+        <div className="space-y-2 rounded-xl border border-border p-3">
+          <p role="status" className="text-xs text-muted-foreground">
+            {borradorConfirmado || borradorCuadreProtegido(activePunto)
+              ? "Cuadre pendiente de finalizar. Puedes retomarlo en este dispositivo."
+              : "Sin conexión. Puedes conservar el cuadre en este dispositivo."}
+          </p>
+          {cierreEnServidor && <p className="text-xs">Cuando vuelva internet, pulsa Finalizar turno para verificar el cierre.</p>}
+          <Button type="button" variant="outline" size="sm" disabled={cerrando}
+            onClick={conservarBorrador}>Guardar borrador en este dispositivo</Button>
+        </div>
+      )}
       <Dialog open={confirmOpen} onOpenChange={setConfirmOpen}>
         <DialogContent className="rounded-2xl">
           <DialogHeader>

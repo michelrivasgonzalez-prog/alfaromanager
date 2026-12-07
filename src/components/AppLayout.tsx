@@ -1,3 +1,4 @@
+import { PIN_UNIFICADO_ACTIVO } from "@/lib/sesionUnificada";
 import { useEffect, useRef, useState } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { Home, History, BarChart3, Package, Users, Settings, LogOut, Warehouse, Wallet, Cloud, CloudOff, RefreshCw, CalendarDays, Banknote, Bell, Coffee, Menu, Search, ChevronRight, ClipboardList, CheckCircle2 } from "lucide-react";
@@ -154,7 +155,7 @@ export default function AppLayout() {
   }, [usuarioPinId, location.pathname]);
 
   const running = useRef(false);
-  useAutoLogout(20);
+  useAutoLogout(20, !PIN_UNIFICADO_ACTIVO);
 
   const doSync = async (manual = false) => {
     if (running.current || !role) return;

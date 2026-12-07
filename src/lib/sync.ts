@@ -2,7 +2,7 @@ import { marcarPrecuadreConciliado } from "@/lib/turnos";
 import { supabase } from "@/integrations/supabase/client";
 import { CatalogoItem, Cuadre, Settings, normalizeCatalogoOrden, useCuadreStore } from "@/store/cuadreStore";
 import { ensureCloudSession } from "@/lib/cloudBootstrap";
-import { PIN_UNIFICADO_ACTIVO, directorioUnificado, gestionarUsuarioUnificado, sesionUnificadaActual } from "@/lib/sesionUnificada";
+import { PIN_UNIFICADO_ACTIVO, comprobarSesionUnificada, directorioUnificado, gestionarUsuarioUnificado, sesionUnificadaActual } from "@/lib/sesionUnificada";
 import type { PinUser } from "@/store/pinStore";
 import { unificarCatalogo, unificarCuadre } from "@/lib/unificar";
 import { pullBorradores } from "@/lib/borradores";
@@ -39,6 +39,9 @@ export async function fullSync(role: "admin" | "duena" | "dependiente" | null) {
   // La dueña tiene los mismos privilegios que el admin.
   const isAdmin = role === "admin" || role === "duena";
   if (!await ensureCloudSession()) throw new Error("No se pudo iniciar la sesión de nube. Revisa la conexión.");
+  if (PIN_UNIFICADO_ACTIVO && !await comprobarSesionUnificada()) {
+    throw new Error("La sesión necesita volver a verificarse antes de sincronizar.");
+  }
   const etapa = async (nombre: string, ejecutar: () => Promise<unknown>) => {
     if (!stillAuthorized()) return;
     try { await ejecutar(); }

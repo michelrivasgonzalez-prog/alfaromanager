@@ -7,14 +7,14 @@ import { usePinStore } from "@/store/pinStore";
  * Cierra la sesión (vuelve al PIN) tras un periodo de inactividad.
  * NO borra el cuadre en curso: solo limpia el usuario autenticado.
  */
-export function useAutoLogout(minutos = 20) {
+export function useAutoLogout(minutos = 20, habilitado = true) {
   const nav = useNavigate();
   const currentUserId = usePinStore((s) => s.currentUserId);
   const logout = usePinStore((s) => s.logout);
   const timer = useRef<number | null>(null);
 
   useEffect(() => {
-    if (!currentUserId) return;
+    if (!habilitado || !currentUserId) return;
     const ms = minutos * 60_000;
 
     const cerrar = () => {
@@ -46,5 +46,5 @@ export function useAutoLogout(minutos = 20) {
       eventos.forEach((e) => window.removeEventListener(e, reset));
       document.removeEventListener("visibilitychange", onVis);
     };
-  }, [currentUserId, minutos, logout, nav]);
+  }, [habilitado, currentUserId, minutos, logout, nav]);
 }
