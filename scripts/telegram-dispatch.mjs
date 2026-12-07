@@ -3,6 +3,7 @@ const publishableKey = "sb_publishable_4K4YgbkLl70I04g_by_-QQ_9To7Q9J-";
 const secret = process.env.ALFARO_DISPATCH_SECRET?.trim();
 const token = process.env.TELEGRAM_BOT_TOKEN?.trim();
 const chat = process.env.TELEGRAM_CHAT_ID?.trim();
+const app = new URL("https://alfaromanager.lovable.app");
 const titles = {
   entrega: "Entrega de efectivo registrada",
   diferencia: "Diferencia en una entrega de efectivo",
@@ -20,19 +21,26 @@ async function rpc(name, args = {}) {
   return response.json();
 }
 
+function message(event) {
+  if (event.evento === "prueba-manual-telegram-001") {
+    return { text: "AlFaroCafé Manager · Aviso automático de prueba." };
+  }
+  const point = event.punto === "Mipyme" ? "MiPyME" : event.punto;
+  const header = ["AlFaroCafé Manager", point].filter(Boolean).join(" · ");
+  const text = [header, event.titulo || titles[event.tipo] || "Aviso de AlFaroCafé", event.detalle]
+    .filter(Boolean).join("\n");
+  const destination = new URL(event.destino || "/", app);
+  const url = destination.origin === app.origin ? destination.href : app.href;
+  return { text, reply_markup: { inline_keyboard: [[{ text: "Abrir en AlFaroCafé", url }]] } };
+}
+
 async function send(event) {
-  const point = event.punto === "Mipyme" ? "MiPyME" : "Cafetería";
   let delay = Math.min(3600, 60 * 2 ** event.intentos);
   try {
     const response = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        chat_id: chat,
-        text: event.evento === "prueba-manual-telegram-001"
-          ? "AlFaroCafé Manager · Aviso automático de prueba."
-          : `AlFaroCafé Manager · ${point}\n${titles[event.tipo]}. Consulta la app para ver los detalles.`,
-      }),
+      body: JSON.stringify({ chat_id: chat, ...message(event) }),
       signal: AbortSignal.timeout(7000),
       redirect: "error",
     });
