@@ -650,6 +650,49 @@ export type Database = {
         }
         Relationships: []
       }
+      alfaro_telegram_cola: {
+        Row: {
+          creado_en: string
+          destino: string | null
+          detalle: string | null
+          envio_id: number | null
+          evento: string
+          fallo: string | null
+          intentos: number
+          proximo: string
+          punto: string | null
+          tipo: string
+          titulo: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          creado_en?: string
+          destino?: string | null
+          detalle?: string | null
+          envio_id?: number | null
+          evento: string
+          fallo?: string | null
+          intentos?: number
+          proximo?: string
+          punto?: string | null
+          tipo: string
+          titulo?: string | null
+        }
+        Update: {
+          creado_en?: string
+          destino?: string | null
+          detalle?: string | null
+          envio_id?: number | null
+          evento?: string
+          fallo?: string | null
+          intentos?: number
+          proximo?: string
+          punto?: string | null
+          tipo?: string
+          titulo?: string | null
+        }
+        Relationships: []
+      }
       alfaro_turnos_eventos: {
         Row: {
           accion: string
@@ -1441,6 +1484,17 @@ export type Database = {
         }
         Returns: Json
       }
+      alfaro_cerrar_cuadre_con_deuda_turno: {
+        Args: {
+          aplicaciones: Json
+          cliente_id: string
+          datos: Json
+          disponible: number
+          nueva_deuda: Json
+          p_token: string
+        }
+        Returns: Json
+      }
       alfaro_cerrar_sesion: { Args: { token: string }; Returns: undefined }
       alfaro_comprobar_sesion: { Args: { token: string }; Returns: boolean }
       alfaro_configuracion_dependiente: {
@@ -1489,6 +1543,16 @@ export type Database = {
       }
       alfaro_efectivo_listar: {
         Args: { p_token: string; p_turno_id?: string }
+        Returns: Json
+      }
+      alfaro_efectivo_registrar_admin: {
+        Args: {
+          p_den: Json
+          p_id: string
+          p_nota: string
+          p_token: string
+          p_turno_id: string
+        }
         Returns: Json
       }
       alfaro_efectivo_resolver: {
@@ -1620,6 +1684,60 @@ export type Database = {
       alfaro_revertir_abono: {
         Args: { _abono_id: string; _nota?: string; p_token: string }
         Returns: string
+      }
+      alfaro_telegram_resultado_actions: {
+        Args: {
+          p_envio_id: number
+          p_espera: number
+          p_evento: string
+          p_intento: number
+          p_secreto: string
+        }
+        Returns: boolean
+      }
+      alfaro_telegram_tomar: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          creado_en: string
+          destino: string | null
+          detalle: string | null
+          envio_id: number | null
+          evento: string
+          fallo: string | null
+          intentos: number
+          proximo: string
+          punto: string | null
+          tipo: string
+          titulo: string | null
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "alfaro_telegram_cola"
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
+      alfaro_telegram_tomar_actions: {
+        Args: { p_secreto: string }
+        Returns: {
+          creado_en: string
+          destino: string | null
+          detalle: string | null
+          envio_id: number | null
+          evento: string
+          fallo: string | null
+          intentos: number
+          proximo: string
+          punto: string | null
+          tipo: string
+          titulo: string | null
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "alfaro_telegram_cola"
+          isOneToOne: false
+          isSetofReturn: true
+        }
       }
       alfaro_turnos_asignar: {
         Args: {
