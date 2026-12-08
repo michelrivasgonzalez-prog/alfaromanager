@@ -1,5 +1,6 @@
 import dns from "node:dns";
 import { request } from "node:https";
+import { telegramMessage } from "../supabase/functions/_shared/telegram-message.mjs";
 
 dns.setDefaultResultOrder("ipv4first");
 
@@ -8,17 +9,6 @@ const publishableKey = "sb_publishable_4K4YgbkLl70I04g_by_-QQ_9To7Q9J-";
 const secret = process.env.ALFARO_DISPATCH_SECRET?.trim();
 const token = process.env.TELEGRAM_BOT_TOKEN?.trim();
 const chat = process.env.TELEGRAM_CHAT_ID?.trim();
-const app = new URL("https://alfaromanager.lovable.app");
-
-const titles = {
-  entrega: "Entrega de efectivo registrada",
-  diferencia: "Diferencia en una entrega de efectivo",
-  relevo: "Relevo completado",
-  cxc: "Cuentas por Cobrar",
-  fondo: "Caja de Sobrantes",
-  precuadre: "Precuadre de Dependiente",
-  stock: "Alerta de Inventario",
-};
 
 async function rpc(name, args = {}) {
   const response = await fetch(`${supabase}/rest/v1/rpc/${name}`, {
@@ -31,30 +21,6 @@ async function rpc(name, args = {}) {
   return response.json();
 }
 
-const escapeHtml = (value) => String(value).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
-
-function message(event) {
-  if (event.evento === "prueba-manual-telegram-001") {
-    return { text: "AlFaroCafé Manager · Aviso automático de prueba." };
-  }
-  const point = event.punto === "Mipyme" ? "MiPyME" : event.punto;
-  const header = ["☕ <b>AlFaroCafé Manager</b>", point ? escapeHtml(point) : null].filter(Boolean).join(" · ");
-  const titulo = event.titulo || titles[event.tipo] || "Aviso de AlFaroCafé";
-  
-  const text = [
-    header,
-    `<b>${escapeHtml(titulo)}</b>`,
-    event.detalle ? `\n${escapeHtml(event.detalle)}` : null
-  ].filter(Boolean).join("\n");
-
-  const destination = new URL(event.destino || "/", app);
-  const url = destination.origin === app.origin ? destination.href : app.href;
-  return {
-    text,
-    parse_mode: "HTML",
-    reply_markup: { inline_keyboard: [[{ text: "Abrir en AlFaroCafé", url }]] }
-  };
-}
 
 const retryBeforeConnect = new Set(["EAI_AGAIN", "ENETUNREACH", "EHOSTUNREACH", "ECONNREFUSED"]);
 
@@ -84,7 +50,7 @@ function postTelegram(body) {
 
 async function send(event) {
   let delay = Math.min(3600, 60 * 2 ** event.intentos);
-  const body = JSON.stringify({ chat_id: chat, ...message(event) });
+  const body = JSON.stringify({ chat_id: chat, ...telegramMessage(event) });
   for (let attempt = 1; attempt <= 2; attempt++) {
     try {
       const { status, result } = await postTelegram(body);

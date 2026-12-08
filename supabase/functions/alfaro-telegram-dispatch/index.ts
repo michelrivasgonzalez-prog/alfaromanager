@@ -1,71 +1,86 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
+import { createHash, timingSafeEqual } from "node:crypto";
+import { authenticateCronRequest } from "../_shared/cron-auth.ts";
+import { telegramMessage } from "../_shared/telegram-message.mjs";
 
-const titulos = {
-  entrega: "Entrega de efectivo registrada",
-  diferencia: "Diferencia en una entrega de efectivo",
-  relevo: "Relevo completado",
-};
-type Aviso = { evento: string; tipo: keyof typeof titulos; punto: string; intentos: number };
-const responder = (estado: number, body: unknown) => Response.json(body, {
-  status: estado, headers: { "cache-control": "no-store" },
+const responder = (status: number, body: unknown) => Response.json(body, {
+  status, headers: { ...corsHeaders, "cache-control": "no-store" },
 });
 
 Deno.serve(async (req) => {
-  if (req.method !== "POST") return responder(405, { error: "Método no permitido" });
-  const clave = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
-  if (!clave || req.headers.get("authorization") !== `Bearer ${clave}`) {
+  // Managed daily callbacks and dedicated database wake-ups are both private.
+  const cronAuth = authenticateCronRequest(req);
+  const secret = Deno.env.get("ALFARO_TELEGRAM_CLOUD_SECRET");
+  const provided = req.headers.get("x-alfaro-dispatch") ?? "";
+  const digest = (s: string) => createHash("sha256").update(s).digest();
+  if (cronAuth !== null && (!secret || !timingSafeEqual(digest(provided), digest(secret)))) {
     return responder(401, { error: "No autorizado" });
   }
+  if (req.method !== "POST") return responder(405, { error: "Método no permitido" });
+  const key = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
   const url = Deno.env.get("SUPABASE_URL");
-  const token = Deno.env.get("TELEGRAM_BOT_TOKEN");
-  const chat = Deno.env.get("TELEGRAM_CHAT_ID");
-  if (!url || !token || !chat || !/^-[0-9]+$/.test(chat)) {
+  const token = Deno.env.get("TELEGRAM_BOT_TOKEN")?.trim();
+  const chat = Deno.env.get("TELEGRAM_CHAT_ID")?.trim();
+  if (!key || !url || !secret || !token || !chat || !/^-[0-9]+$/.test(chat)) {
     return responder(503, { error: "Telegram sin configurar" });
   }
-
-  const db = createClient(url, clave, { auth: { persistSession: false } });
-  let enviados = 0;
-  let fallidos = 0;
-  for (let i = 0; i < 8; i++) {
-    const { data, error } = await db.rpc("alfaro_telegram_tomar");
-    if (error) return responder(500, { error: "No se pudo leer la cola", enviados, fallidos });
-    const aviso = data?.[0] as Aviso | undefined;
-    if (!aviso) break;
-
-    let envioId: number | null = null;
-    let fallo = "red";
-    let espera = Math.min(3600, 60 * 2 ** aviso.intentos);
-    try {
-      const punto = aviso.punto === "Mipyme" ? "MiPyME" : "Cafetería";
-      const telegram = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ chat_id: chat, text: `AlFaroCafé Manager · ${punto}\n${titulos[aviso.tipo]}. Consulta la app para ver los detalles.` }),
-        signal: AbortSignal.timeout(7000),
-        redirect: "error",
+  let body: Record<string, unknown>;
+  try {
+    body = await req.json();
+    if (!body || Array.isArray(body) || typeof body !== "object" ||
+      Object.keys(body).some((k) => !["action", "source"].includes(k)) ||
+      (body.action !== undefined && !["health", "bootstrap", "dispatch", "summary"].includes(String(body.action))) ||
+      (body.source !== undefined && !["database", "daily", "verification"].includes(String(body.source)))) {
+      return responder(400, { error: "Solicitud no válida" });
+    }
+  } catch { return responder(400, { error: "Solicitud no válida" }); }
+  if (body.action === "health") return responder(200, { configured: true, worker: "cloud" });
+  const db = createClient(url, key, { auth: { persistSession: false },
+    global: { fetch: (input, init) => fetch(input, { ...init, signal: AbortSignal.timeout(8000) }) } });
+  try {
+    if (body.action === "bootstrap") {
+      const { error } = await db.rpc("alfaro_telegram_cloud_configurar", { p_secreto: secret, p_url: `${url}/functions/v1/alfaro-telegram-dispatch` });
+      return responder(error ? 500 : 200, { configured: !error, worker: "cloud" });
+    }
+    if (body.action === "summary") {
+      const { error } = await db.rpc("alfaro_telegram_cloud_resumen");
+      if (error) return responder(500, { error: "No se pudo preparar el resumen" });
+    }
+    let enviados = 0;
+    let fallidos = 0;
+    const started = Date.now();
+    while (enviados < 8 && Date.now() - started < 45000) {
+      const { data, error } = await db.rpc("alfaro_telegram_tomar");
+      if (error) return responder(500, { error: "No se pudo reclamar la cola", enviados, fallidos });
+      const aviso = data?.[0];
+      if (!aviso) break;
+      let envioId: number | null = null;
+      let fallo = "red";
+      let espera = Math.min(3600, 60 * 2 ** aviso.intentos);
+      try {
+        const telegram = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+          method: "POST", headers: { "content-type": "application/json" },
+          body: JSON.stringify({ chat_id: chat, ...telegramMessage(aviso) }),
+          signal: AbortSignal.timeout(7000), redirect: "error",
+        });
+        fallo = `telegram_${telegram.status}`;
+        const result = await telegram.json();
+        if (telegram.ok && result.ok === true && Number.isSafeInteger(result.result?.message_id)) envioId = result.result.message_id;
+        if (telegram.status === 429 && Number.isSafeInteger(result.parameters?.retry_after)) espera = Math.max(espera, result.parameters.retry_after);
+      } catch { /* Never log transport errors: they may contain bot credentials. */ }
+      const { data: saved, error: saveError } = await db.rpc("alfaro_telegram_cloud_resultado", {
+        p_evento: aviso.evento, p_intento: aviso.intentos, p_envio_id: envioId, p_espera: espera, p_fallo: fallo,
       });
-      fallo = `telegram_${telegram.status}`;
-      const resultado = await telegram.json();
-      if (telegram.ok && resultado.ok && Number.isSafeInteger(resultado.result?.message_id)) {
-        envioId = resultado.result.message_id;
-      }
-      if (telegram.status === 429 && Number.isSafeInteger(resultado.parameters?.retry_after)) {
-        espera = Math.max(espera, resultado.parameters.retry_after);
-      }
-    } catch {
-      // Los errores de transporte pueden incluir la URL que contiene el token.
+      if (saveError || !saved) return responder(500, { error: "Resultado no registrado; requiere revisión", enviados, fallidos });
+      if (envioId === null) { fallidos++; break; }
+      enviados++;
     }
-
-    const { error: errorGuardar } = await db.from("alfaro_telegram_cola").update({
-      envio_id: envioId, fallo: envioId === null ? fallo : null,
-      proximo: new Date(Date.now() + espera * 1000).toISOString(),
-    }).eq("evento", aviso.evento).eq("intentos", aviso.intentos);
-    if (errorGuardar) return responder(500, { error: "No se pudo registrar el resultado", enviados, fallidos });
-    if (envioId === null) {
-      fallidos++;
-      break;
+    if (fallidos === 0) {
+      const { error } = await db.rpc("alfaro_telegram_cloud_continuar");
+      if (error) return responder(500, { error: "Continuación no programada; GitHub conserva el respaldo", enviados, fallidos });
     }
-    enviados++;
-  }
-  return responder(200, { enviados, fallidos });
+    console.log(JSON.stringify({ worker: "cloud", source: body.source ?? "internal", enviados, fallidos }));
+    return responder(200, { worker: "cloud", enviados, fallidos });
+  } catch { return responder(500, { error: "Despacho interrumpido; la cola se conserva" }); }
 });

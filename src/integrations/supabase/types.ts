@@ -655,6 +655,8 @@ export type Database = {
           creado_en: string
           destino: string | null
           detalle: string | null
+          enviado_en: string | null
+          enviado_por: string | null
           envio_id: number | null
           evento: string
           fallo: string | null
@@ -669,6 +671,8 @@ export type Database = {
           creado_en?: string
           destino?: string | null
           detalle?: string | null
+          enviado_en?: string | null
+          enviado_por?: string | null
           envio_id?: number | null
           evento: string
           fallo?: string | null
@@ -682,6 +686,8 @@ export type Database = {
           creado_en?: string
           destino?: string | null
           detalle?: string | null
+          enviado_en?: string | null
+          enviado_por?: string | null
           envio_id?: number | null
           evento?: string
           fallo?: string | null
@@ -1685,6 +1691,28 @@ export type Database = {
         Args: { _abono_id: string; _nota?: string; p_token: string }
         Returns: string
       }
+      alfaro_telegram_cloud_configurar: {
+        Args: { p_secreto: string; p_url: string }
+        Returns: undefined
+      }
+      alfaro_telegram_cloud_continuar: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
+      alfaro_telegram_cloud_resultado: {
+        Args: {
+          p_envio_id: number
+          p_espera: number
+          p_evento: string
+          p_fallo: string
+          p_intento: number
+        }
+        Returns: boolean
+      }
+      alfaro_telegram_cloud_resumen: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
       alfaro_telegram_resultado_actions: {
         Args: {
           p_envio_id: number
@@ -1701,6 +1729,8 @@ export type Database = {
           creado_en: string
           destino: string | null
           detalle: string | null
+          enviado_en: string | null
+          enviado_por: string | null
           envio_id: number | null
           evento: string
           fallo: string | null
@@ -1723,6 +1753,8 @@ export type Database = {
           creado_en: string
           destino: string | null
           detalle: string | null
+          enviado_en: string | null
+          enviado_por: string | null
           envio_id: number | null
           evento: string
           fallo: string | null
