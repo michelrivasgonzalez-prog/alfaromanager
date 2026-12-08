@@ -24,6 +24,22 @@ export type KardexFila = {
 };
 
 const k = (s: string) => nombreCanonico(s).toLowerCase();
+// Equivalencias confirmadas para consultar el historial de Cafetería.
+const aliasCafeteria = new Map([
+  ["galletas kreme-o", "galletas krem-o 30 g"],
+  ["galletas maría (peq)", "galletas castellum maría 90 g"],
+  ["malta bucanero", "malta bucanero 355 ml"],
+  ["roll cake", "roll cake bonucci"],
+  ["roll cake bonucci 50 g", "roll cake bonucci"],
+  ["sobreto gofibi", "sorbeto bonucci gofibi pistacho 36 g"],
+  ["sorbeto gofibi bonucci", "sorbeto bonucci gofibi pistacho 36 g"],
+]);
+
+function claveHistorial(punto: PuntoVenta, nombre: string) {
+  const clave = k(nombre);
+  return punto === "Cafetería" ? aliasCafeteria.get(clave) ?? clave : clave;
+}
+
 export const stockKey = (punto: PuntoVenta, nombre: string) => `${punto}|${k(nombre)}`;
 
 const cantidad = (v: unknown): number => {
@@ -84,6 +100,7 @@ export function kardexProducto(
 ): KardexFila[] {
   const filas: KardexFila[] = [];
   const codigoSet = new Set(codigos.filter(Boolean));
+  const claveBuscada = claveHistorial(punto, nombre);
   const asc = [...history]
     .filter((c) => c.puntoVenta === punto && c.finalizado)
     .sort((a, b) => {
@@ -92,12 +109,17 @@ export function kardexProducto(
     });
   let prev: { precio: number; costo: number } | null = null;
   for (const c of asc) {
-    const ps = (c.productos ?? []).filter((p) =>
-      k(p.nombre) === k(nombre) ||
+    const coincidencias = (c.productos ?? []).filter((p) =>
+      claveHistorial(punto, p.nombre) === claveBuscada ||
       (!!p.codigoBarras && codigoSet.has(p.codigoBarras)) ||
       (p.codigosAdicionales ?? []).some((x) => codigoSet.has(x.codigo))
     );
-    if (!ps.length) continue;
+    if (!coincidencias.length) continue;
+    // Una fila vacía que arrastra el nombre anterior no aporta stock ni precio.
+    const conExistenciaOMovimiento = coincidencias.filter((p) =>
+      [p.inicio, p.entradas, p.traslados, p.final].some((valor) => cantidad(valor) !== 0)
+    );
+    const ps = conExistenciaOMovimiento.length ? conExistenciaOMovimiento : coincidencias;
 
     const sum = (field: "inicio" | "entradas" | "traslados" | "final") =>
       ps.reduce((total, p) => total + cantidad(p[field]), 0);
@@ -105,8 +127,9 @@ export function kardexProducto(
     const entradas = sum("entradas");
     const traslados = sum("traslados");
     const final = sum("final");
-    const precio = cantidad(ps[0].precio);
-    const costo = cantidad(ps[0].costo);
+    const referencia = ps.find((p) => k(p.nombre) === claveBuscada) ?? ps[0];
+    const precio = cantidad(referencia.precio);
+    const costo = cantidad(referencia.costo);
     const diasTrabajados = [...(c.diasTrabajados ?? [])].filter(Boolean).sort();
     const fechaFiltro = (diasTrabajados[diasTrabajados.length - 1] || c.fecha || "").slice(0, 10);
 
