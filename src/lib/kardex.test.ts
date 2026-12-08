@@ -99,3 +99,23 @@ describe("Kardex por turnos cerrados — solo consulta", () => {
     expect(kardexProducto([a, b], "Cafetería", "Cerveza Mayabe 355 ml")).toHaveLength(0);
   });
 });
+
+it("une el nombre anterior con el corregido y omite su fila vacía en el mismo turno", () => {
+  const anterior = cuadre({ id: "anterior", fecha: "2026-12-01T12:00:00Z",
+    p: producto({ nombre: "Sobreto Gofibi", inicio: 0, entradas: 48, traslados: 0, final: 40 }) });
+  const actual = cuadre({ id: "actual", fecha: "2026-12-08T12:00:00Z",
+    p: producto({ nombre: "Sobreto Gofibi", inicio: 0, entradas: 0, traslados: 0, final: 0, precio: 0, costo: 0 }) });
+  actual.productos.push(producto({
+    id: "ficha-correcta", nombre: "Sorbeto Gofibi Bonucci", inicio: 40,
+    entradas: 0, traslados: 0, final: 28, precio: 300, costo: 230,
+  }));
+  const original = JSON.stringify([anterior, actual]);
+  const filas = kardexProducto([anterior, actual], "Cafetería", "Sorbeto Bonucci Gofibi Pistacho 36 g");
+  expect(filas).toHaveLength(2);
+  expect(filas[0]).toMatchObject({ vendido: 12, precio: 300, final: 28 });
+  expect(filas[1]).toMatchObject({ entradas: 48, vendido: 8 });
+  expect(kardexProducto([anterior, actual], "Cafetería", "Sobreto Gofibi")).toEqual(filas);
+  expect(JSON.stringify([anterior, actual])).toBe(original);
+  expect(kardexProducto([{ ...anterior, puntoVenta: "Mipyme" }], "Mipyme",
+    "Sorbeto Bonucci Gofibi Pistacho 36 g")).toEqual([]);
+});
