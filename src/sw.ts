@@ -52,7 +52,6 @@ self.addEventListener("push", (event: PushEvent) => {
         icon: "/icon-192.png",
         badge: "/icon-192.png",
         tag: mensaje.id ?? "alfaro-" + (mensaje.category ?? "aviso"),
-        renotify: false,
         data: { url: destino, id: mensaje.id ?? null },
       }
     );

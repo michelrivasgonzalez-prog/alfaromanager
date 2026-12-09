@@ -188,7 +188,7 @@ export async function listAbonos(clienteId?: string): Promise<Abono[]> {
     if (clienteId) consulta = consulta.eq("cliente_id", clienteId);
     const { data, error } = await consulta.order("fecha", { ascending: false }).order("id").range(inicio, inicio + 499);
     if (error) throw error;
-    rows.push(...(data ?? []));
+    rows.push(...((data ?? []) as Abono[]));
     if (!data || data.length < 500) return rows;
   }
 }
