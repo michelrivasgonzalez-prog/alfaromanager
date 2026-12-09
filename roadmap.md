@@ -1,5 +1,5 @@
 # Roadmap
-- [ ] Telegram: desplegar despacho Cloud privado, despertar tras commit, compartir lease con GitHub y validar un único aviso ficticio.
+- [x] Telegram: despacho Cloud inmediato activo y validado con un aviso ficticio (1,9 s).
 - [x] Recogidas: campos separados, columnas estables y total/botón visibles; calendario sin apertura automática.
 - [x] Paso 10: bloquear PDF y cierre con costos faltantes, incluidos precios mixtos (4 pruebas aprobadas).
 - [x] PDF y Ver: efectivo recogido separado del efectivo final en caja.
